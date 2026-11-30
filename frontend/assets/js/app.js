@@ -1,18 +1,18 @@
-import { API_BASE_URL } from "./api.js?v=7";
-import { state, resetDerivedCampaignData } from "./state.js?v=7";
-import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=7";
+import { API_BASE_URL } from "./api.js?v=10";
+import { state, resetDerivedCampaignData } from "./state.js?v=10";
+import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=10";
 import {
   initCampaigns,
   loadCampaigns,
   loadSystemStatus,
   selectCampaign,
   renderSelectedCampaignSummary
-} from "./campaigns.js?v=7";
-import { initDashboard, loadDashboard } from "./dashboard.js?v=7";
-import { initCustomers, loadCustomers } from "./customers.js?v=7";
-import { initPlanner, loadPlanData } from "./planner.js?v=7";
-import { initDistribution, refreshDistributionView } from "./distribution.js?v=7";
-import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=7";
+} from "./campaigns.js?v=10";
+import { initDashboard, loadDashboard } from "./dashboard.js?v=10";
+import { initCustomers, loadCustomers } from "./customers.js?v=10";
+import { initPlanner, loadPlanData } from "./planner.js?v=10";
+import { initDistribution, refreshDistributionView } from "./distribution.js?v=10";
+import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=10";
 
 const VIEW_META = {
   dashboard: {

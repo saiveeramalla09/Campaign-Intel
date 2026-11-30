@@ -1,8 +1,41 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Virtual environments
 .venv/
 backend/.venv/
+venv/
+env/
+
+# Python caches and test artifacts
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS and IDE files
 .DS_Store
-.env
-campaigns.db
-backend/app/campaigns.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local database files and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# Generated temporary outputs and private uploads
+tmp/
+*.tmp
+uploads/
+*_customers.csv
+*_all_employee_allocations.csv

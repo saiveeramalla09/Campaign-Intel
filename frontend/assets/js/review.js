@@ -10,6 +10,15 @@ import {
   campaignDisplayName,
   renderTableMessage
 } from "./ui.js";
+import {
+  calculateCampaignSummary,
+  createCumulativeChart,
+  createEmployeeWorkloadChart,
+  createPriorityChart,
+  createProbabilityChart,
+  destroyAllReviewCharts,
+  destroyChart
+} from "./reviewCharts.js";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 let onCampaignSelectCallback = () => {};
@@ -86,17 +95,90 @@ export function buildModelMetricsList(metrics = {}) {
 function setPriorityDisplayEmpty(statusText = "—") {
   byId("review-priority-status").textContent = statusText;
   BANDS.forEach((band) => {
-    byId(`review-band-${band.toLowerCase()}`).textContent = "—";
+    const lower = band.toLowerCase();
+    byId(`review-band-${lower}`).textContent = "—";
+    const seg = byId(`review-bar-${lower}`);
+    if (seg) seg.style.width = "0%";
   });
 }
 
+function renderCampaignOverviewKPIs(campaign) {
+  if (!campaign) {
+    byId("review-analytics-badge").textContent = "No campaign";
+    byId("review-kpi-uploaded").textContent = "—";
+    byId("review-kpi-selected").textContent = "—";
+    byId("review-kpi-selected-note").textContent = "No campaign selected";
+    byId("review-kpi-remaining").textContent = "—";
+    byId("review-kpi-expected").textContent = "—";
+    byId("review-kpi-rate").textContent = "—";
+    return;
+  }
+
+  const summary = calculateCampaignSummary(campaign.total_customers, state.plannedCustomers);
+  byId("review-analytics-badge").textContent = `Campaign #${campaign.id}`;
+  byId("review-kpi-uploaded").textContent = formatNumber(summary.totalUploaded);
+  byId("review-kpi-selected").textContent = formatNumber(summary.selectedForContact);
+  byId("review-kpi-selected-note").textContent = summary.selectedForContact > 0
+    ? (state.shortlistSource === "manual" ? "Manual shortlist (session)" : "Ranked shortlist (session)")
+    : "No shortlist selected yet";
+  byId("review-kpi-remaining").textContent = formatNumber(summary.remainingOutsideShortlist);
+
+  if (summary.selectedForContact > 0) {
+    byId("review-kpi-expected").textContent = summary.expectedSubscriptions.toFixed(2);
+    byId("review-kpi-rate").textContent = `${summary.expectedSubscriptionRate.toFixed(2)}%`;
+  } else {
+    byId("review-kpi-expected").textContent = "0.00";
+    byId("review-kpi-rate").textContent = "0.00%";
+  }
+
+  if (summary.selectedForContact > 0 && state.shortlistSource === "manual") {
+    byId("review-cumulative-subtitle").textContent =
+      `Rank-ordered cumulative curve (marker at ${formatNumber(summary.selectedForContact)} customers; active shortlist was manually customized).`;
+  } else if (summary.selectedForContact > 0) {
+    byId("review-cumulative-subtitle").textContent =
+      `Expected subscriptions as top-ranked customers are added (marked at ${formatNumber(summary.selectedForContact)} shortlisted contacts).`;
+  } else {
+    byId("review-cumulative-subtitle").textContent =
+      "Expected subscriptions as ranked customers are added from rank #1 onward.";
+  }
+}
+
+function renderEmployeeWorkloadSection(campaign) {
+  const emptyBox = byId("review-employee-empty");
+  const canvasWrap = byId("review-employee-canvas-wrap");
+  const hasAllocations = Boolean(campaign) && state.employeeAssignments.length > 0;
+
+  if (!hasAllocations) {
+    destroyChart("employee");
+    emptyBox.hidden = false;
+    canvasWrap.hidden = true;
+    byId("review-employee-subtitle").textContent = "Assigned customers and P1–P4 breakdown per employee.";
+    return;
+  }
+
+  emptyBox.hidden = true;
+  canvasWrap.hidden = false;
+  byId("review-employee-subtitle").textContent =
+    `Showing ${formatNumber(state.employeeAssignments.length)} employees from the current browser session.`;
+  createEmployeeWorkloadChart(byId("review-employee-chart"), state.employeeAssignments);
+}
+
 async function loadReviewPriorityDistribution(campaign) {
+  const emptyNotice = byId("review-analytics-empty");
+  const chartsStack = byId("review-charts-stack");
+
   if (!campaign) {
     setPriorityDisplayEmpty("No campaign selected");
+    destroyAllReviewCharts();
+    emptyNotice.hidden = false;
+    chartsStack.hidden = true;
     return;
   }
 
   setPriorityDisplayEmpty("Loading distribution…");
+  emptyNotice.hidden = true;
+  chartsStack.hidden = false;
+
   try {
     const customers = await loadAllCampaignCustomers(campaign.id);
     if (String(getActiveCampaign()?.id) !== String(campaign.id)) return;
@@ -104,72 +186,80 @@ async function loadReviewPriorityDistribution(campaign) {
     const summary = summarizeCampaignPriority(customers);
     byId("review-priority-status").textContent = `${formatNumber(summary.total)} customers scored`;
     BANDS.forEach((band) => {
+      const lower = band.toLowerCase();
       const count = summary.counts[band];
       const pct = summary.percentages[band];
-      byId(`review-band-${band.toLowerCase()}`).textContent =
+      byId(`review-band-${lower}`).textContent =
         summary.total > 0 ? `${formatNumber(count)} (${pct.toFixed(1)}%)` : "0 (0.0%)";
+      const seg = byId(`review-bar-${lower}`);
+      if (seg) {
+        seg.style.width = summary.total > 0 ? `${pct.toFixed(2)}%` : "0%";
+        seg.title = `${band}: ${formatNumber(count)} (${pct.toFixed(1)}%)`;
+      }
     });
+
+    if (customers.length > 0) {
+      createCumulativeChart(byId("review-cumulative-chart"), customers, state.plannedCustomers.length);
+      createPriorityChart(byId("review-priority-chart"), customers);
+      createProbabilityChart(byId("review-probability-chart"), customers);
+      renderEmployeeWorkloadSection(campaign);
+    } else {
+      destroyAllReviewCharts();
+      emptyNotice.hidden = false;
+      chartsStack.hidden = true;
+    }
   } catch (error) {
     if (String(getActiveCampaign()?.id) !== String(campaign.id)) return;
     setPriorityDisplayEmpty("Priority distribution unavailable");
+    destroyAllReviewCharts();
+    emptyNotice.hidden = false;
+    emptyNotice.textContent = "Could not load campaign predictions for analytics charts.";
+    chartsStack.hidden = true;
   }
 }
 
 export function renderReviewCampaign() {
   const campaign = getActiveCampaign();
   byId("review-campaign-state").textContent = campaign ? `Campaign #${campaign.id}` : "No campaign";
-  byId("review-campaign-name").textContent = campaign ? `${campaignDisplayName(campaign)} (#${campaign.id})` : "—";
-  byId("review-campaign-count").textContent = campaign ? formatNumber(campaign.total_customers) : "—";
+  byId("review-campaign-name").textContent = campaign ? campaignDisplayName(campaign) : "No campaign selected";
   byId("review-campaign-date").textContent = campaign ? formatDate(campaign.uploaded_at) : "—";
-  byId("review-campaign-version").textContent = campaign?.model_version || "—";
   byId("review-no-campaign").hidden = Boolean(campaign);
 
   const shortlist = summarizeShortlistExpected(state.plannedCustomers);
   const shortlistPriority = summarizeCampaignPriority(state.plannedCustomers);
   if (campaign && shortlist.count > 0) {
-    byId("review-shortlist-size").textContent = formatNumber(shortlist.count);
-    byId("review-shortlist-source").textContent = state.shortlistSource === "manual"
-      ? "Manually customized shortlist"
-      : "Selected by rank on Plan";
-    byId("review-campaign-expected").textContent = shortlist.expected.toFixed(2);
-    byId("review-campaign-expected-note").textContent =
-      `Predicted estimate from ${formatNumber(shortlist.count)} shortlisted customers`;
     byId("review-shortlist-priority").textContent = BANDS
       .map((band) => `${band}: ${formatNumber(shortlistPriority.counts[band])}`)
       .join(" · ");
   } else {
-    byId("review-shortlist-size").textContent = campaign ? "Not finalized" : "—";
-    byId("review-shortlist-source").textContent = campaign
-      ? "Calculate on Plan or select on Customers"
-      : "No campaign selected";
-    byId("review-campaign-expected").textContent = "—";
-    byId("review-campaign-expected-note").textContent = campaign
-      ? "No shortlist selected yet"
-      : "Select a campaign first";
     byId("review-shortlist-priority").textContent = campaign
-      ? "No shortlist finalized in current session"
-      : "—";
+      ? "No shortlist finalized yet."
+      : "No campaign selected.";
   }
 
   const allocation = summarizeAllocationState(state.employeeAssignments);
-  if (campaign && allocation.hasAllocation) {
-    byId("review-employees-count").textContent = formatNumber(allocation.employeeCount);
-    byId("review-employees-note").textContent = "In-memory session allocation";
-    byId("review-allocation-summary").textContent = allocation.rangeLabel;
-    byId("review-allocation-note").textContent = allocation.detailLabel;
-    byId("review-session-note").textContent =
-      "Employee allocations shown above are held in browser memory only for this session and are not persisted to the backend.";
-  } else {
-    byId("review-employees-count").textContent = campaign ? "Not distributed" : "—";
-    byId("review-employees-note").textContent = "Session memory only";
-    byId("review-allocation-summary").textContent = "—";
-    byId("review-allocation-note").textContent = campaign
-      ? "Distribute shortlist on Distribution tab"
-      : "No campaign selected";
-    byId("review-session-note").textContent =
-      "No employee allocation exists in the current browser session. Allocations are held in memory only and are not persisted.";
+  const pillsContainer = byId("review-allocation-pills");
+  if (pillsContainer) {
+    if (campaign && allocation.hasAllocation) {
+      const pills = state.employeeAssignments.map((emp) => {
+        const pill = document.createElement("span");
+        pill.className = "allocation-pill";
+        pill.textContent = `${emp.name} · ${formatNumber(emp.customers.length)}`;
+        return pill;
+      });
+      pillsContainer.replaceChildren(...pills);
+    } else {
+      const emptyMsg = document.createElement("span");
+      emptyMsg.className = "review-compact-muted";
+      emptyMsg.textContent = campaign
+        ? "Not distributed yet — use the Distribution tab."
+        : "No campaign selected.";
+      pillsContainer.replaceChildren(emptyMsg);
+    }
   }
 
+  renderCampaignOverviewKPIs(campaign);
+  renderEmployeeWorkloadSection(campaign);
   loadReviewPriorityDistribution(campaign);
 }
 
@@ -233,25 +323,44 @@ export function renderReviewHistory() {
   body.replaceChildren(...rows);
 }
 
+function renderMetricCard([label, value, note]) {
+  const card = document.createElement("article");
+  card.className = "review-metric-card review-metric";
+  const heading = document.createElement("span");
+  heading.textContent = label;
+  const number = document.createElement("strong");
+  number.textContent = formatMetricValue(label, value);
+  const detail = document.createElement("small");
+  detail.textContent = note;
+  card.append(heading, number, detail);
+  return card;
+}
+
 function renderReviewMetrics(model) {
   const grid = byId("review-metrics-grid");
+  const secondaryGrid = byId("review-secondary-metrics-grid");
   const metrics = model?.test_metrics || {};
-  const metricCards = buildModelMetricsList(metrics);
+  const allMetrics = buildModelMetricsList(metrics);
 
-  grid.replaceChildren(
-    ...metricCards.map(([label, value, note]) => {
-      const card = document.createElement("article");
-      card.className = "stat-card review-metric";
-      const heading = document.createElement("span");
-      heading.textContent = label;
-      const number = document.createElement("strong");
-      number.textContent = formatMetricValue(label, value);
-      const detail = document.createElement("small");
-      detail.textContent = note;
-      card.append(heading, number, detail);
-      return card;
-    })
-  );
+  const primaryOrder = ["ROC-AUC", "Precision", "Accuracy", "Brier score"];
+  const primaryCards = [];
+  const secondaryCards = [];
+
+  primaryOrder.forEach((targetLabel) => {
+    const found = allMetrics.find(([label]) => label === targetLabel);
+    if (found) primaryCards.push(renderMetricCard(found));
+  });
+
+  allMetrics.forEach((entry) => {
+    if (!primaryOrder.includes(entry[0])) {
+      secondaryCards.push(renderMetricCard(entry));
+    }
+  });
+
+  grid.replaceChildren(...primaryCards);
+  if (secondaryGrid) {
+    secondaryGrid.replaceChildren(...secondaryCards);
+  }
 
   const positives = metrics.test_positives;
   const negatives = metrics.test_negatives;

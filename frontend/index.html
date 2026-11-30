@@ -8,9 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/tokens.css?v=7">
-  <link rel="stylesheet" href="assets/css/app.css?v=7">
-  <script type="module" src="assets/js/app.js?v=7"></script>
+  <link rel="stylesheet" href="assets/css/tokens.css?v=10">
+  <link rel="stylesheet" href="assets/css/app.css?v=10">
+  <script src="assets/vendor/chart.umd.min.js?v=10"></script>
+  <script type="module" src="assets/js/app.js?v=10"></script>
 </head>
 <body>
   <div class="app-frame">
@@ -776,51 +777,167 @@
           </button>
         </div>
 
-        <section class="panel" aria-labelledby="review-selected-title">
+        <section class="panel review-analytics-panel" aria-labelledby="review-overview-title">
           <div class="review-panel-heading">
             <div>
-              <p class="eyebrow">Active campaign completion</p>
-              <h3 id="review-selected-title">Active campaign &amp; workflow summary</h3>
+              <p class="eyebrow">Campaign analytics</p>
+              <h3 id="review-overview-title">Campaign overview &amp; visual insights</h3>
+              <p class="section-description">Visualizes predicted subscription probabilities for the active campaign alongside your current shortlist and in-memory employee distribution.</p>
             </div>
-            <span class="context-badge" id="review-campaign-state">Loading</span>
+            <span class="context-badge" id="review-analytics-badge">Loading</span>
           </div>
-          <div class="review-campaign-stats">
-            <article class="stat-card"><span>Campaign name</span><strong id="review-campaign-name">—</strong></article>
-            <article class="stat-card"><span>Customers analyzed</span><strong id="review-campaign-count">—</strong></article>
-            <article class="stat-card"><span>Finalized shortlist</span><strong id="review-shortlist-size">—</strong><small id="review-shortlist-source">No shortlist finalized</small></article>
-            <article class="stat-card">
-              <span>Shortlist expected subscriptions</span>
-              <strong id="review-campaign-expected">—</strong>
-              <small id="review-campaign-expected-note">No shortlist selected</small>
+
+          <div class="review-overview-kpis" id="review-overview-kpis">
+            <article class="review-kpi-card">
+              <span>Total uploaded customers</span>
+              <strong id="review-kpi-uploaded">—</strong>
+              <small>All records in active campaign</small>
             </article>
-            <article class="stat-card"><span>Uploaded</span><strong id="review-campaign-date">—</strong></article>
-            <article class="stat-card"><span>Model version used</span><strong id="review-campaign-version">—</strong></article>
-            <article class="stat-card"><span>Employees assigned</span><strong id="review-employees-count">—</strong><small id="review-employees-note">Session memory only</small></article>
-            <article class="stat-card"><span>Allocated per employee</span><strong id="review-allocation-summary">—</strong><small id="review-allocation-note">Not distributed yet</small></article>
+            <article class="review-kpi-card">
+              <span>Selected for contact</span>
+              <strong id="review-kpi-selected">—</strong>
+              <small id="review-kpi-selected-note">Current shortlist size</small>
+            </article>
+            <article class="review-kpi-card">
+              <span>Remaining outside shortlist</span>
+              <strong id="review-kpi-remaining">—</strong>
+              <small>Not scheduled for outreach</small>
+            </article>
+            <article class="review-kpi-card is-accent">
+              <span>Expected subscriptions (estimate)</span>
+              <strong id="review-kpi-expected">—</strong>
+              <small>Sum of selected probabilities</small>
+            </article>
+            <article class="review-kpi-card">
+              <span>Expected subscription rate</span>
+              <strong id="review-kpi-rate">—</strong>
+              <small>Estimated yield on shortlist</small>
+            </article>
           </div>
-          <div class="review-shortlist-priority-row">
-            <span class="eyebrow">Shortlist P1–P4 breakdown</span>
-            <strong class="review-shortlist-priority-text" id="review-shortlist-priority">No shortlist finalized</strong>
+
+          <p class="review-analytics-empty" id="review-analytics-empty" hidden>
+            Select or upload a campaign to view campaign analytics charts.
+          </p>
+
+          <div class="review-charts-stack" id="review-charts-stack">
+            <article class="review-chart-card review-chart-wide">
+              <div class="review-chart-header">
+                <div>
+                  <h4>Cumulative campaign planning curve</h4>
+                  <p id="review-cumulative-subtitle">Expected subscriptions as ranked customers are added from rank #1 onward.</p>
+                </div>
+              </div>
+              <div class="review-chart-canvas-wrap is-tall">
+                <canvas id="review-cumulative-chart" aria-label="Cumulative campaign planning curve"></canvas>
+              </div>
+              <p class="review-chart-note">
+                Expected subscriptions are calculated by summing model-predicted probabilities. These are estimates, not guaranteed outcomes.
+              </p>
+            </article>
+
+            <div class="review-charts-grid">
+              <article class="review-chart-card">
+                <div class="review-chart-header">
+                  <div>
+                    <h4>Customer priority distribution (P1–P4)</h4>
+                    <p>Counts across predicted priority bands for all uploaded customers.</p>
+                  </div>
+                </div>
+                <div class="review-chart-canvas-wrap">
+                  <canvas id="review-priority-chart" aria-label="Priority band distribution bar chart"></canvas>
+                </div>
+                <p class="review-chart-note">
+                  Tied probabilities share the same band, so actual P1–P4 percentages may differ from nominal 10%, 20%, 30%, and 40% splits.
+                </p>
+              </article>
+
+              <article class="review-chart-card">
+                <div class="review-chart-header">
+                  <div>
+                    <h4>Predicted probability distribution</h4>
+                    <p>Histogram of customer subscription probabilities from low to high.</p>
+                  </div>
+                </div>
+                <div class="review-chart-canvas-wrap">
+                  <canvas id="review-probability-chart" aria-label="Predicted probability histogram"></canvas>
+                </div>
+                <p class="review-chart-note">
+                  Shows how many uploaded customers fall into low, medium, and high predicted probability ranges.
+                </p>
+              </article>
+            </div>
+
+            <article class="review-chart-card review-chart-wide">
+              <div class="review-chart-header">
+                <div>
+                  <h4>Employee workload distribution</h4>
+                  <p id="review-employee-subtitle">Assigned customers and P1–P4 breakdown per employee.</p>
+                </div>
+              </div>
+              <div class="review-chart-empty" id="review-employee-empty">
+                Employee distribution has not yet been completed for this session. Open the Distribution tab to allocate the shortlist across employees.
+              </div>
+              <div class="review-chart-canvas-wrap is-compact" id="review-employee-canvas-wrap" hidden>
+                <canvas id="review-employee-chart" aria-label="Employee workload distribution stacked bar chart"></canvas>
+              </div>
+              <p class="review-chart-note">
+                Employee allocations are stored in browser memory only and are not persisted in MySQL.
+              </p>
+            </article>
           </div>
-          <div class="review-priority-block" id="review-priority-block">
+        </section>
+
+        <section class="panel review-summary-panel" aria-labelledby="review-selected-title">
+          <div class="review-summary-header">
+            <div class="review-summary-title-group">
+              <p class="eyebrow">Active campaign</p>
+              <h3 id="review-selected-title"><span id="review-campaign-name">—</span></h3>
+            </div>
+            <div class="review-summary-meta">
+              <span>Uploaded <strong id="review-campaign-date">—</strong></span>
+              <span class="context-badge" id="review-campaign-state">Loading</span>
+            </div>
+          </div>
+
+          <div class="review-priority-bar-block" id="review-priority-block">
             <div class="review-priority-header">
-              <span class="eyebrow">Full campaign priority distribution (predicted)</span>
+              <span class="review-subsection-label">Full campaign priority distribution</span>
               <span class="review-priority-status" id="review-priority-status">—</span>
             </div>
-            <div class="review-priority-grid">
-              <article class="stat-card"><span>P1 (Highest)</span><strong id="review-band-p1">—</strong></article>
-              <article class="stat-card"><span>P2</span><strong id="review-band-p2">—</strong></article>
-              <article class="stat-card"><span>P3</span><strong id="review-band-p3">—</strong></article>
-              <article class="stat-card"><span>P4 (Lowest)</span><strong id="review-band-p4">—</strong></article>
+            <div class="review-stacked-bar" id="review-priority-bar" role="img" aria-label="Full campaign priority distribution">
+              <span class="review-bar-seg is-p1" id="review-bar-p1" style="width: 0%"></span>
+              <span class="review-bar-seg is-p2" id="review-bar-p2" style="width: 0%"></span>
+              <span class="review-bar-seg is-p3" id="review-bar-p3" style="width: 0%"></span>
+              <span class="review-bar-seg is-p4" id="review-bar-p4" style="width: 0%"></span>
+            </div>
+            <div class="review-priority-legend">
+              <span class="review-legend-item"><i class="legend-dot is-p1" aria-hidden="true"></i>P1: <strong id="review-band-p1">—</strong></span>
+              <span class="review-legend-item"><i class="legend-dot is-p2" aria-hidden="true"></i>P2: <strong id="review-band-p2">—</strong></span>
+              <span class="review-legend-item"><i class="legend-dot is-p3" aria-hidden="true"></i>P3: <strong id="review-band-p3">—</strong></span>
+              <span class="review-legend-item"><i class="legend-dot is-p4" aria-hidden="true"></i>P4: <strong id="review-band-p4">—</strong></span>
             </div>
           </div>
-          <p class="review-testset-note" id="review-estimate-note">
-            <strong>Predicted estimates vs. saved records:</strong> Expected subscriptions and P1–P4 priority bands are model-predicted estimates, not recorded outcomes. <span id="review-session-note">Shortlist and employee allocations exist in browser memory only and are not persisted to the backend.</span>
+
+          <div class="review-compact-rows">
+            <div class="review-compact-row">
+              <span class="review-compact-label">Shortlist composition</span>
+              <span class="review-compact-value" id="review-shortlist-priority">No shortlist finalized yet.</span>
+            </div>
+            <div class="review-compact-row">
+              <span class="review-compact-label">Employee allocation</span>
+              <div class="review-allocation-pills" id="review-allocation-pills">
+                <span class="review-compact-muted">Not distributed yet — use the Distribution tab.</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="review-muted-caption" id="review-session-note">
+            Expected subscriptions are model estimates, not guaranteed outcomes. Employee allocations are stored in the current browser session only.
           </p>
           <p class="review-empty-note" id="review-no-campaign" hidden>No saved campaign is selected. Upload a CSV to create a campaign, or select one from the header.</p>
         </section>
 
-        <section class="panel" aria-labelledby="review-history-title">
+        <section class="panel review-history-panel" aria-labelledby="review-history-title">
           <div class="review-panel-heading">
             <div>
               <p class="eyebrow">Saved records</p>
@@ -848,7 +965,7 @@
           </div>
         </section>
 
-        <section class="panel" aria-labelledby="review-model-title">
+        <section class="panel review-model-panel" aria-labelledby="review-model-title">
           <div class="review-panel-heading">
             <div>
               <p class="eyebrow">Model evaluation</p>
@@ -858,38 +975,44 @@
             <span class="context-badge" id="review-model-version">Model —</span>
           </div>
           <div class="review-metrics-grid" id="review-metrics-grid">
-            <div class="stat-card review-metric"><span>Model status</span><strong>Loading…</strong></div>
+            <div class="review-metric-card review-metric"><span>Model status</span><strong>Loading…</strong></div>
           </div>
-          <div class="review-testset-note" id="review-testset-note">Metrics refer to the held-out model test set, not the selected campaign's real-world results.</div>
-          <div class="review-metric-guide">
-            <article><strong>ROC-AUC</strong><p>Measures how well the model ranks positive cases above negative cases across classification thresholds.</p></article>
-            <article><strong>PR-AUC</strong><p>Summarizes the precision–recall trade-off and is useful when positive outcomes are relatively uncommon.</p></article>
-            <article><strong>Brier score</strong><p>Measures probability prediction error. Lower is better; it complements ranking metrics when reviewing predicted probabilities.</p></article>
-          </div>
-          <div class="review-features-block">
-            <div class="review-model-meta">
-              <article class="stat-card"><span>Model name</span><strong id="review-meta-name">—</strong></article>
-              <article class="stat-card"><span>Version</span><strong id="review-meta-version">—</strong></article>
-              <article class="stat-card"><span>Input features</span><strong id="review-meta-features">—</strong></article>
-              <article class="stat-card"><span>Predicts</span><strong id="review-meta-target">—</strong></article>
-            </div>
-            <div>
-              <p class="eyebrow">Model inputs</p>
-              <h4 id="review-features-heading">Features used for prediction</h4>
-            </div>
-            <div class="review-feature-list" id="review-feature-list"><span class="feature-chip">Loading features…</span></div>
-          </div>
-        </section>
+          <p class="review-muted-caption" id="review-testset-note">Metrics refer to the held-out model test set, not the selected campaign's real-world results.</p>
 
-        <aside class="review-integrity-note">
-          <strong>Model transparency and important limitations</strong>
-          <ul class="review-limitations-list">
-            <li>The model predicts term-deposit subscription probability, not whether a customer answers a phone call.</li>
-            <li>All evaluation metrics (Accuracy, Precision, Recall, F1, ROC-AUC, PR-AUC, Brier score) come from a held-out evaluation dataset.</li>
-            <li>Predicted subscriptions are statistical estimates, not guaranteed campaign outcomes.</li>
-            <li>Held-out model performance metrics are not live campaign results; actual call outcomes are not recorded in the backend.</li>
-          </ul>
-        </aside>
+          <details class="review-technical-details" id="review-technical-details">
+            <summary>Secondary metrics, 14 input features, model metadata &amp; limitations</summary>
+            <div class="review-technical-body">
+              <div class="review-secondary-metrics-grid" id="review-secondary-metrics-grid"></div>
+              <div class="review-metric-guide">
+                <article><strong>ROC-AUC</strong><p>Measures how well the model ranks positive cases above negative cases across classification thresholds.</p></article>
+                <article><strong>PR-AUC</strong><p>Summarizes the precision–recall trade-off and is useful when positive outcomes are relatively uncommon.</p></article>
+                <article><strong>Brier score</strong><p>Measures probability prediction error. Lower is better; it complements ranking metrics when reviewing predicted probabilities.</p></article>
+              </div>
+              <div class="review-features-block">
+                <div class="review-model-meta">
+                  <article class="review-meta-item"><span>Model name</span><strong id="review-meta-name">—</strong></article>
+                  <article class="review-meta-item"><span>Version</span><strong id="review-meta-version">—</strong></article>
+                  <article class="review-meta-item"><span>Input features</span><strong id="review-meta-features">—</strong></article>
+                  <article class="review-meta-item"><span>Predicts</span><strong id="review-meta-target">—</strong></article>
+                </div>
+                <div>
+                  <p class="eyebrow">Model inputs</p>
+                  <h4 id="review-features-heading">Features used for prediction</h4>
+                </div>
+                <div class="review-feature-list" id="review-feature-list"><span class="feature-chip">Loading features…</span></div>
+              </div>
+              <aside class="review-integrity-note">
+                <strong>Model transparency and important limitations</strong>
+                <ul class="review-limitations-list">
+                  <li>The model predicts term-deposit subscription probability, not whether a customer answers a phone call.</li>
+                  <li>All evaluation metrics (Accuracy, Precision, Recall, F1, ROC-AUC, PR-AUC, Brier score) come from a held-out evaluation dataset.</li>
+                  <li>Predicted subscriptions are statistical estimates, not guaranteed campaign outcomes.</li>
+                  <li>Held-out model performance metrics are not live campaign results; actual call outcomes are not recorded in the backend.</li>
+                </ul>
+              </aside>
+            </div>
+          </details>
+        </section>
       </section>
 
       <footer class="page-footer">

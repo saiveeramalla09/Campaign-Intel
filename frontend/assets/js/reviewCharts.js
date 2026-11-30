@@ -1,0 +1,426 @@
+import { probabilityOf } from "./ui.js";
+
+/**
+ * reviewCharts.js
+ * Pure calculation helpers and Chart.js chart builders for the Review page.
+ * Keeps one chart instance per canvas and destroys old charts before redrawing.
+ */
+
+const activeCharts = {
+  priority: null,
+  probability: null,
+  cumulative: null,
+  employee: null
+};
+
+function getChartConstructor() {
+  return typeof window !== "undefined" ? window.Chart : null;
+}
+
+export function destroyChart(key) {
+  if (activeCharts[key]) {
+    activeCharts[key].destroy();
+    activeCharts[key] = null;
+  }
+}
+
+export function destroyAllReviewCharts() {
+  destroyChart("priority");
+  destroyChart("probability");
+  destroyChart("cumulative");
+  destroyChart("employee");
+}
+
+/**
+ * Calculate Campaign Overview numbers:
+ * - Remaining = Total Uploaded - Selected for Contact
+ * - Expected Subscriptions = Sum of selected customers' predicted probabilities
+ * - Expected Subscription Rate = (Expected Subscriptions / Selected for Contact) * 100
+ */
+export function calculateCampaignSummary(totalUploaded, shortlist) {
+  const uploaded = Number(totalUploaded) > 0 ? Number(totalUploaded) : 0;
+  const selectedRows = Array.isArray(shortlist) ? shortlist : [];
+  const selectedCount = selectedRows.length;
+  const remainingCount = Math.max(0, uploaded - selectedCount);
+
+  let expectedSubscriptions = 0;
+  for (let i = 0; i < selectedRows.length; i += 1) {
+    expectedSubscriptions += probabilityOf(selectedRows[i]);
+  }
+
+  let expectedRate = 0;
+  if (selectedCount > 0) {
+    expectedRate = (expectedSubscriptions / selectedCount) * 100;
+  }
+
+  return {
+    totalUploaded: uploaded,
+    selectedForContact: selectedCount,
+    remainingOutsideShortlist: remainingCount,
+    expectedSubscriptions,
+    expectedSubscriptionRate: expectedRate
+  };
+}
+
+/**
+ * Count how many customers fall into each priority band (P1, P2, P3, P4).
+ * Uses the actual priority_band values returned by the backend.
+ */
+export function getPriorityCounts(customers) {
+  const counts = { P1: 0, P2: 0, P3: 0, P4: 0 };
+  const rows = Array.isArray(customers) ? customers : [];
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const band = rows[i].priority_band;
+    if (band === "P1" || band === "P2" || band === "P3" || band === "P4") {
+      counts[band] += 1;
+    }
+  }
+
+  const total = rows.length;
+  const percentages = { P1: 0, P2: 0, P3: 0, P4: 0 };
+  const bandNames = ["P1", "P2", "P3", "P4"];
+
+  if (total > 0) {
+    for (let i = 0; i < bandNames.length; i += 1) {
+      const name = bandNames[i];
+      percentages[name] = (counts[name] / total) * 100;
+    }
+  }
+
+  return { total, counts, percentages };
+}
+
+/**
+ * Group predicted probabilities (0% to 100%) into 9 non-overlapping bins.
+ * Every customer is placed into exactly one bin, including boundaries and 100%.
+ */
+export function calculateProbabilityDistribution(customers) {
+  const labels = [
+    "0–5%",
+    "5–10%",
+    "10–15%",
+    "15–20%",
+    "20–25%",
+    "25–30%",
+    "30–35%",
+    "35–40%",
+    "Above 40%"
+  ];
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const rows = Array.isArray(customers) ? customers : [];
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const pct = probabilityOf(rows[i]) * 100;
+
+    if (pct < 5) {
+      counts[0] += 1;
+    } else if (pct < 10) {
+      counts[1] += 1;
+    } else if (pct < 15) {
+      counts[2] += 1;
+    } else if (pct < 20) {
+      counts[3] += 1;
+    } else if (pct < 25) {
+      counts[4] += 1;
+    } else if (pct < 30) {
+      counts[5] += 1;
+    } else if (pct < 35) {
+      counts[6] += 1;
+    } else if (pct < 40) {
+      counts[7] += 1;
+    } else {
+      counts[8] += 1;
+    }
+  }
+
+  return { labels, counts };
+}
+
+/**
+ * Sort customers by rank (1 = highest probability) and compute cumulative
+ * expected subscriptions as each customer is added to the calling list.
+ */
+export function calculateCumulativeExpectedSubscriptions(customers) {
+  const rows = Array.isArray(customers) ? [...customers] : [];
+  rows.sort(function (a, b) {
+    return Number(a.rank) - Number(b.rank);
+  });
+
+  const contacts = [];
+  const expectedSubscriptions = [];
+  let runningTotal = 0;
+
+  for (let i = 0; i < rows.length; i += 1) {
+    runningTotal += probabilityOf(rows[i]);
+    contacts.push(i + 1);
+    expectedSubscriptions.push(Number(runningTotal.toFixed(4)));
+  }
+
+  return { contacts, expectedSubscriptions };
+}
+
+/**
+ * Render the P1-P4 priority distribution bar chart.
+ */
+export function createPriorityChart(canvas, customers) {
+  destroyChart("priority");
+  const ChartLib = getChartConstructor();
+  if (!canvas || !ChartLib) return null;
+
+  const summary = getPriorityCounts(customers);
+  const labels = ["P1", "P2", "P3", "P4"];
+  const values = [summary.counts.P1, summary.counts.P2, summary.counts.P3, summary.counts.P4];
+  const percentages = [
+    summary.percentages.P1,
+    summary.percentages.P2,
+    summary.percentages.P3,
+    summary.percentages.P4
+  ];
+
+  activeCharts.priority = new ChartLib(canvas, {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "Customers",
+          data: values,
+          backgroundColor: ["#0f766e", "#1d4ed8", "#64748b", "#cbd5e1"],
+          borderRadius: 4,
+          maxBarThickness: 56
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function (context) {
+              const count = context.parsed.y;
+              const pct = percentages[context.dataIndex] || 0;
+              return `${count} customers (${pct.toFixed(1)}%)`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: "Priority Band", color: "#334155" },
+          grid: { display: false }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0 },
+          title: { display: true, text: "Customer Count", color: "#334155" }
+        }
+      }
+    }
+  });
+
+  return activeCharts.priority;
+}
+
+/**
+ * Render the predicted probability distribution histogram.
+ */
+export function createProbabilityChart(canvas, customers) {
+  destroyChart("probability");
+  const ChartLib = getChartConstructor();
+  if (!canvas || !ChartLib) return null;
+
+  const histogram = calculateProbabilityDistribution(customers);
+
+  activeCharts.probability = new ChartLib(canvas, {
+    type: "bar",
+    data: {
+      labels: histogram.labels,
+      datasets: [
+        {
+          label: "Customers",
+          data: histogram.counts,
+          backgroundColor: "#1d4ed8",
+          borderRadius: 4,
+          maxBarThickness: 44
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function (context) {
+              return `${context.parsed.y} customers`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: "Predicted Subscription Probability", color: "#334155" },
+          grid: { display: false }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0 },
+          title: { display: true, text: "Number of Customers", color: "#334155" }
+        }
+      }
+    }
+  });
+
+  return activeCharts.probability;
+}
+
+/**
+ * Render the cumulative campaign planning curve with a marker for the active shortlist size.
+ */
+export function createCumulativeChart(canvas, customers, shortlistSize) {
+  destroyChart("cumulative");
+  const ChartLib = getChartConstructor();
+  if (!canvas || !ChartLib) return null;
+
+  const curve = calculateCumulativeExpectedSubscriptions(customers);
+  const datasets = [
+    {
+      label: "Cumulative expected subscriptions",
+      data: curve.expectedSubscriptions,
+      borderColor: "#1e3a8a",
+      backgroundColor: "rgba(30, 58, 138, 0.08)",
+      fill: true,
+      borderWidth: 2,
+      pointRadius: curve.contacts.length <= 25 ? 3 : 0,
+      pointHoverRadius: 5,
+      tension: 0.15
+    }
+  ];
+
+  // Add a highlighted marker point at the manager's current shortlist size
+  const markerIndex = Number(shortlistSize) - 1;
+  if (markerIndex >= 0 && markerIndex < curve.expectedSubscriptions.length) {
+    const markerData = [];
+    for (let i = 0; i < curve.expectedSubscriptions.length; i += 1) {
+      markerData.push(i === markerIndex ? curve.expectedSubscriptions[i] : null);
+    }
+    datasets.push({
+      label: `Current shortlist (${shortlistSize} customers)`,
+      data: markerData,
+      borderColor: "#047857",
+      backgroundColor: "#059669",
+      pointRadius: 7,
+      pointHoverRadius: 9,
+      showLine: false
+    });
+  }
+
+  activeCharts.cumulative = new ChartLib(canvas, {
+    type: "line",
+    data: {
+      labels: curve.contacts,
+      datasets
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: datasets.length > 1,
+          position: "top",
+          align: "start"
+        },
+        tooltip: {
+          callbacks: {
+            title: function (items) {
+              if (!items.length) return "";
+              return `Top ${items[0].label} ranked customers`;
+            },
+            label: function (context) {
+              if (context.parsed.y === null) return "";
+              return `Expected subscriptions: ${context.parsed.y.toFixed(2)}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: "Number of Customers Contacted", color: "#334155" },
+          ticks: { maxTicksLimit: 10 },
+          grid: { display: false }
+        },
+        y: {
+          beginAtZero: true,
+          title: { display: true, text: "Cumulative Expected Subscriptions", color: "#334155" }
+        }
+      }
+    }
+  });
+
+  return activeCharts.cumulative;
+}
+
+/**
+ * Render the employee workload stacked bar chart (P1-P4 breakdown per employee).
+ */
+export function createEmployeeWorkloadChart(canvas, assignments) {
+  destroyChart("employee");
+  const ChartLib = getChartConstructor();
+  const list = Array.isArray(assignments) ? assignments : [];
+  if (!canvas || !ChartLib || list.length === 0) return null;
+
+  const employeeNames = [];
+  const p1Counts = [];
+  const p2Counts = [];
+  const p3Counts = [];
+  const p4Counts = [];
+
+  for (let i = 0; i < list.length; i += 1) {
+    const emp = list[i];
+    const counts = emp.counts || { P1: 0, P2: 0, P3: 0, P4: 0 };
+    employeeNames.push(emp.name);
+    p1Counts.push(counts.P1 || 0);
+    p2Counts.push(counts.P2 || 0);
+    p3Counts.push(counts.P3 || 0);
+    p4Counts.push(counts.P4 || 0);
+  }
+
+  activeCharts.employee = new ChartLib(canvas, {
+    type: "bar",
+    data: {
+      labels: employeeNames,
+      datasets: [
+        { label: "P1", data: p1Counts, backgroundColor: "#0f766e" },
+        { label: "P2", data: p2Counts, backgroundColor: "#1d4ed8" },
+        { label: "P3", data: p3Counts, backgroundColor: "#64748b" },
+        { label: "P4", data: p4Counts, backgroundColor: "#cbd5e1" }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "top", align: "start" }
+      },
+      scales: {
+        x: {
+          stacked: true,
+          title: { display: true, text: "Employee", color: "#334155" },
+          grid: { display: false }
+        },
+        y: {
+          stacked: true,
+          beginAtZero: true,
+          ticks: { precision: 0 },
+          title: { display: true, text: "Assigned Customers", color: "#334155" }
+        }
+      }
+    }
+  });
+
+  return activeCharts.employee;
+}

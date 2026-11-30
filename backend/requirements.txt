@@ -1,5 +1,5 @@
 # Needs Python 3.11 or newer (3.12 recommended).
-# scikit-learn MUST be the same version the model was saved with (see artifacts/model_metadata.json).
+# scikit-learn MUST be the same version the model was saved with (see backend/app/artifacts/model_metadata.json).
 fastapi==0.165.0
 uvicorn==0.54.0
 python-multipart==0.0.34
