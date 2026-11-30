@@ -1,0 +1,288 @@
+import { api } from "./api.js";
+import {
+  state,
+  CUSTOMER_PAGE_SIZE,
+  getActiveCampaign,
+  loadAllCampaignCustomers
+} from "./state.js";
+import {
+  byId,
+  showToast,
+  formatNumber,
+  probabilityOf,
+  campaignDisplayName,
+  renderTableMessage
+} from "./ui.js";
+
+function customerKey(customer) {
+  return customer.record_id || `rank-${customer.rank}`;
+}
+
+function displayedProbabilityPct(customer) {
+  const pct = Number(customer.subscription_probability_pct);
+  return Number.isFinite(pct) ? pct : probabilityOf(customer) * 100;
+}
+
+export function filterAndSortCustomers(rows, { query = "", priority = "all", probRange = "all", sortBy = "rank-asc" } = {}) {
+  const cleanQuery = query.trim().toLowerCase();
+
+  const filtered = rows.filter((customer) => {
+    const id = String(customer.customer_id || customer.record_id || "").toLowerCase();
+    const rank = String(customer.rank ?? "");
+    const matchesSearch = !cleanQuery || id.includes(cleanQuery) || rank.includes(cleanQuery);
+    const matchesPriority = priority === "all" || customer.priority_band === priority;
+
+    const pct = displayedProbabilityPct(customer);
+    let matchesProb = true;
+    if (probRange === "above-20") matchesProb = pct > 20;
+    else if (probRange === "10-20") matchesProb = pct >= 10 && pct <= 20;
+    else if (probRange === "under-10") matchesProb = pct < 10;
+
+    return matchesSearch && matchesPriority && matchesProb;
+  });
+
+  const sorted = [...filtered];
+  if (sortBy === "rank-desc") {
+    sorted.sort((a, b) => Number(b.rank) - Number(a.rank));
+  } else if (sortBy === "prob-desc") {
+    sorted.sort((a, b) => probabilityOf(b) - probabilityOf(a) || Number(a.rank) - Number(b.rank));
+  } else if (sortBy === "prob-asc") {
+    sorted.sort((a, b) => probabilityOf(a) - probabilityOf(b) || Number(a.rank) - Number(b.rank));
+  } else {
+    sorted.sort((a, b) => Number(a.rank) - Number(b.rank));
+  }
+
+  return sorted;
+}
+
+export function summarizeSelection(selectedMap) {
+  const items = Array.from(selectedMap.values());
+  const count = items.length;
+  const expectedSubs = items.reduce((sum, customer) => sum + probabilityOf(customer), 0);
+  const avgProbPct = count > 0 ? (expectedSubs / count) * 100 : null;
+  return { count, expectedSubs, avgProbPct, items };
+}
+
+function renderSelectionSummary() {
+  const { count, expectedSubs, avgProbPct } = summarizeSelection(state.selectedCustomers);
+  byId("customer-selected-count").textContent = formatNumber(count);
+  byId("customer-selected-subs").textContent = formatNumber(expectedSubs, 2);
+  byId("customer-selected-avg").textContent = avgProbPct === null ? "—" : `${avgProbPct.toFixed(2)}%`;
+  byId("clear-selected-customers").disabled = count === 0;
+  byId("apply-customer-shortlist").disabled = count === 0;
+}
+
+function renderPriorityIntelligence(customers) {
+  const bands = ["P1", "P2", "P3", "P4"];
+  const total = customers.length;
+
+  bands.forEach((band) => {
+    const countEl = byId(`cust-band-${band.toLowerCase()}`);
+    const pctEl = byId(`cust-band-${band.toLowerCase()}-pct`);
+    if (!total) {
+      countEl.textContent = "—";
+      pctEl.textContent = "No campaign data";
+      return;
+    }
+    const count = customers.filter((customer) => customer.priority_band === band).length;
+    const share = (count / total) * 100;
+    countEl.textContent = formatNumber(count);
+    pctEl.textContent = `${share.toFixed(1)}% of campaign`;
+  });
+}
+
+function getFilteredPageRows() {
+  return filterAndSortCustomers(state.customerRows, {
+    query: byId("customer-search").value,
+    priority: byId("priority-filter").value,
+    probRange: byId("probability-filter").value,
+    sortBy: byId("customer-sort").value
+  });
+}
+
+export function renderCustomerRows() {
+  const body = byId("customers-table-body");
+  const filtered = getFilteredPageRows();
+
+  if (!filtered.length) {
+    const message = state.customerRows.length
+      ? "No customers on this page match these filters."
+      : "No customer records found for this campaign.";
+    renderTableMessage(body, 5, message);
+  } else {
+    const rows = filtered.map((customer) => {
+      const row = document.createElement("tr");
+      const key = customerKey(customer);
+
+      const checkCell = document.createElement("td");
+      checkCell.className = "col-check";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = state.selectedCustomers.has(key);
+      checkbox.setAttribute("aria-label", `Select customer ${customer.customer_id || customer.record_id || customer.rank}`);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          state.selectedCustomers.set(key, customer);
+        } else {
+          state.selectedCustomers.delete(key);
+        }
+        renderSelectionSummary();
+      });
+      checkCell.append(checkbox);
+
+      const rankCell = document.createElement("td");
+      rankCell.className = "col-num";
+      rankCell.textContent = `#${formatNumber(customer.rank)}`;
+
+      const idCell = document.createElement("td");
+      idCell.textContent = customer.customer_id || customer.record_id || "—";
+
+      const probCell = document.createElement("td");
+      probCell.className = "col-num";
+      probCell.textContent = `${Number(customer.subscription_probability_pct).toFixed(2)}%`;
+
+      const priorityCell = document.createElement("td");
+      const pill = document.createElement("span");
+      const band = customer.priority_band || "—";
+      pill.className = `priority-pill ${band.toLowerCase()}`;
+      pill.textContent = band;
+      priorityCell.append(pill);
+
+      row.append(checkCell, rankCell, idCell, probCell, priorityCell);
+      return row;
+    });
+    body.replaceChildren(...rows);
+  }
+
+  const first = state.customerTotal ? state.customerPage * CUSTOMER_PAGE_SIZE + 1 : 0;
+  const last = Math.min((state.customerPage + 1) * CUSTOMER_PAGE_SIZE, state.customerTotal);
+  const hasActiveFilter =
+    byId("customer-search").value.trim() !== "" ||
+    byId("priority-filter").value !== "all" ||
+    byId("probability-filter").value !== "all";
+
+  byId("customer-total").textContent = formatNumber(state.customerTotal);
+  byId("customer-showing").textContent = `${formatNumber(filtered.length)} / ${formatNumber(state.customerRows.length)}`;
+  byId("customer-page-stat").textContent = state.customerTotal
+    ? `${state.customerPage + 1} / ${Math.ceil(state.customerTotal / CUSTOMER_PAGE_SIZE)}`
+    : "—";
+
+  if (!state.customerTotal) {
+    byId("customer-page-label").textContent = "No customer data loaded";
+  } else if (hasActiveFilter) {
+    const unit = filtered.length === 1 ? "customer" : "customers";
+    byId("customer-page-label").textContent =
+      `Showing ${formatNumber(filtered.length)} matching ${unit} on page ${state.customerPage + 1} (${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(state.customerTotal)} total)`;
+  } else {
+    byId("customer-page-label").textContent =
+      `Showing ${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(state.customerTotal)} customers`;
+  }
+
+  byId("customers-prev").disabled = state.customerLoading || state.customerPage === 0;
+  byId("customers-next").disabled = state.customerLoading || last >= state.customerTotal;
+  renderSelectionSummary();
+}
+
+export async function loadCustomers(resetPage = false) {
+  const campaign = getActiveCampaign();
+  const body = byId("customers-table-body");
+  const emptyCallout = byId("customers-empty-callout");
+
+  if (!campaign) {
+    state.customerRows = [];
+    state.customerTotal = 0;
+    emptyCallout.hidden = false;
+    byId("customers-campaign-label").textContent = "No campaign selected";
+    renderPriorityIntelligence([]);
+    renderCustomerRows();
+    renderTableMessage(body, 5, "Select or upload a campaign before viewing its customers.");
+    return;
+  }
+
+  emptyCallout.hidden = true;
+  if (resetPage) state.customerPage = 0;
+  state.customerLoading = true;
+  byId("customers-campaign-label").textContent = campaignDisplayName(campaign);
+  renderTableMessage(body, 5, "Loading ranked customers…");
+
+  try {
+    const [pageOutcome, allOutcome] = await Promise.allSettled([
+      api.customers(campaign.id, CUSTOMER_PAGE_SIZE, state.customerPage * CUSTOMER_PAGE_SIZE),
+      loadAllCampaignCustomers(campaign.id)
+    ]);
+
+    if (allOutcome.status === "fulfilled") {
+      renderPriorityIntelligence(allOutcome.value);
+    } else {
+      renderPriorityIntelligence([]);
+    }
+
+    if (pageOutcome.status !== "fulfilled") {
+      throw pageOutcome.reason;
+    }
+
+    const pageResult = pageOutcome.value;
+    state.customerRows = Array.isArray(pageResult.customers) ? pageResult.customers : [];
+    state.customerTotal = Number(pageResult.total_customers) || 0;
+    byId("customer-scope-note").textContent =
+      `Search, filters, and sorting apply to the ${state.customerRows.length} records loaded on this page. Use pagination to inspect other customers.`;
+  } catch (error) {
+    state.customerRows = [];
+    state.customerTotal = 0;
+    renderCustomerRows();
+    renderTableMessage(body, 5, `Could not load customers: ${error.message}`);
+    return;
+  } finally {
+    state.customerLoading = false;
+  }
+
+  renderCustomerRows();
+}
+
+export function initCustomers() {
+  byId("customer-search").addEventListener("input", renderCustomerRows);
+  byId("priority-filter").addEventListener("change", renderCustomerRows);
+  byId("probability-filter").addEventListener("change", renderCustomerRows);
+  byId("customer-sort").addEventListener("change", renderCustomerRows);
+  byId("refresh-customers").addEventListener("click", () => loadCustomers(false));
+
+  byId("select-page-customers").addEventListener("click", () => {
+    const visible = getFilteredPageRows();
+    visible.forEach((customer) => state.selectedCustomers.set(customerKey(customer), customer));
+    renderCustomerRows();
+  });
+
+  byId("clear-selected-customers").addEventListener("click", () => {
+    state.selectedCustomers.clear();
+    renderCustomerRows();
+  });
+
+  byId("apply-customer-shortlist").addEventListener("click", () => {
+    const selected = Array.from(state.selectedCustomers.values())
+      .sort((a, b) => Number(a.rank) - Number(b.rank));
+    if (!selected.length) return;
+
+    state.plannedCustomers = selected;
+    state.shortlistSource = "manual";
+    state.employeeAssignments = [];
+    byId("distribution-results").hidden = true;
+    byId("distribution-empty-callout").hidden = true;
+    byId("distribution-status").textContent =
+      `${formatNumber(selected.length)} manually selected customers are in the active shortlist. You can now distribute them across employees.`;
+    showToast(`Shortlist updated with ${formatNumber(selected.length)} selected customers.`);
+  });
+
+  byId("customers-prev").addEventListener("click", () => {
+    if (state.customerPage > 0) {
+      state.customerPage -= 1;
+      loadCustomers(false);
+    }
+  });
+
+  byId("customers-next").addEventListener("click", () => {
+    if ((state.customerPage + 1) * CUSTOMER_PAGE_SIZE < state.customerTotal) {
+      state.customerPage += 1;
+      loadCustomers(false);
+    }
+  });
+}

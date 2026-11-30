@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light;
+
+  /* Warm ledger paper & ink neutrals */
+  --paper: #f5f3ed;
+  --paper-deep: #ece9df;
+  --surface: #fbfaf6;
+  --surface-raised: #fffefa;
+  --surface-muted: #f1efe7;
+
+  --ink: #202b36;
+  --ink-soft: #4e5963;
+  --muted: #697074;
+
+  /* Hairlines & borders */
+  --rule: rgba(32, 43, 54, 0.12);
+  --rule-strong: rgba(32, 43, 54, 0.22);
+  --rule-dark: #b9b8af;
+
+  /* Brand & semantic accents */
+  --blue: #254b63;
+  --blue-deep: #173448;
+  --amber: #c18a36;
+  --amber-ink: #84591b;
+  --amber-pale: #f3ead8;
+  --amber-rule: #e2d1b0;
+  --green: #2f6b4f;
+  --green-pale: #e5eee7;
+  --red: #a53f34;
+  --red-pale: #f4e8e4;
+
+  /* Priority bands (P1-P4) */
+  --p1-bg: #f3e5d7;
+  --p1-fg: #844c1f;
+  --p2-bg: #f3eddc;
+  --p2-fg: #755b20;
+  --p3-bg: #e7efe9;
+  --p3-fg: #3b5f4a;
+  --p4-bg: #ecece9;
+  --p4-fg: #545b5e;
+
+  /* Typography */
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", "SFMono-Regular", Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 26px;
+  --text-2xl: clamp(28px, 3vw, 36px);
+
+  /* 4px spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Depth & motion */
+  --shadow-soft: 0 1px 2px rgba(32, 43, 54, 0.05), 0 8px 24px rgba(32, 43, 54, 0.04);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+
+  /* Layout */
+  --content-max: 1320px;
+}

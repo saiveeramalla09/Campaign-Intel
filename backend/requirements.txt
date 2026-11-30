@@ -1,0 +1,17 @@
+# Needs Python 3.11 or newer (3.12 recommended).
+# scikit-learn MUST be the same version the model was saved with (see artifacts/model_metadata.json).
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+pandas==2.3.3
+numpy==2.5.5
+joblib==1.6.0
+scikit-learn==1.9.0
+
+# database (PyMySQL is the pure-Python MySQL driver; cryptography supports caching_sha2_password)
+SQLAlchemy==2.1.9
+PyMySQL==1.1.1
+cryptography==44.0.2
+
+# only needed to run test_api.py
+httpx2==2.16.2

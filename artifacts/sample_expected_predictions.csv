@@ -1,0 +1,11 @@
+age,job,marital,balance,subscription_probability,priority_ranking
+58,management,married,2143,0.11609805569270569,1
+44,technician,single,29,0.07705442521119711,6
+33,entrepreneur,married,2,0.07705442521119711,6
+47,blue-collar,married,1506,0.09154717883438551,5
+33,unknown,single,1,0.07705442521119711,6
+35,management,married,231,0.07705442521119711,6
+28,management,single,447,0.11609805569270569,1
+42,entrepreneur,divorced,2,0.11609805569270569,1
+58,retired,married,121,0.07705442521119711,6
+43,technician,single,593,0.11609805569270569,1
