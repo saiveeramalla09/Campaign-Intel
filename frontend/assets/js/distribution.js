@@ -1,4 +1,5 @@
-import { state, getActiveCampaign } from "./state.js";
+import { api } from "./api.js?v=14";
+import { state, getActiveCampaign, applyWorkspaceData } from "./state.js?v=14";
 import {
   byId,
   showToast,
@@ -6,7 +7,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js";
+} from "./ui.js?v=14";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 const CSV_HEADERS = [
@@ -18,7 +19,6 @@ const CSV_HEADERS = [
   "priority_band"
 ];
 
-let employeeNames = ["Employee 1", "Employee 2", "Employee 3", "Employee 4"];
 let selectedEmployeeIndex = 0;
 let worklistLimit = "5";
 
@@ -152,9 +152,19 @@ function setValidationMessage(message) {
 function renderEmployeeRoster() {
   const list = byId("employee-list");
   const countInput = byId("employee-count");
-  if (countInput) countInput.value = String(employeeNames.length);
+  const employees = Array.isArray(state.employees) ? state.employees : [];
+  if (countInput) countInput.value = String(employees.length);
 
-  const items = employeeNames.map((name, index) => {
+  if (!employees.length) {
+    const emptyPrompt = document.createElement("p");
+    emptyPrompt.className = "review-compact-muted";
+    emptyPrompt.id = "employee-roster-empty";
+    emptyPrompt.textContent = "No employees added yet. Enter an employee name above and click Add.";
+    list.replaceChildren(emptyPrompt);
+    return;
+  }
+
+  const items = employees.map((employee, index) => {
     const row = document.createElement("div");
     row.className = "employee-roster-row";
     row.setAttribute("role", "listitem");
@@ -166,29 +176,20 @@ function renderEmployeeRoster() {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "field-control employee-name-input";
-    input.value = name;
+    input.value = employee.name;
     input.placeholder = `Employee ${index + 1}`;
     input.setAttribute("aria-label", `Employee ${index + 1} name`);
-    input.addEventListener("input", () => {
-      employeeNames[index] = input.value;
-      const check = validateEmployeeNames(employeeNames);
-      setValidationMessage(check.valid ? "" : check.error);
+    input.addEventListener("change", () => {
+      handleRenameEmployee(employee, input);
     });
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "quiet-button employee-remove-btn";
     removeBtn.textContent = "Remove";
-    removeBtn.disabled = employeeNames.length <= 1;
-    removeBtn.setAttribute("aria-label", `Remove ${name || `Employee ${index + 1}`}`);
+    removeBtn.setAttribute("aria-label", `Remove ${employee.name || `Employee ${index + 1}`}`);
     removeBtn.addEventListener("click", () => {
-      if (employeeNames.length <= 1) {
-        setValidationMessage("At least 1 employee is required.");
-        return;
-      }
-      employeeNames.splice(index, 1);
-      setValidationMessage("");
-      renderEmployeeRoster();
+      handleRemoveEmployee(employee);
     });
 
     row.append(indexTag, input, removeBtn);
@@ -198,44 +199,152 @@ function renderEmployeeRoster() {
   list.replaceChildren(...items);
 }
 
-function handleEmployeeCountChange() {
-  const raw = Number(byId("employee-count").value);
-  if (!Number.isInteger(raw) || raw < 1 || raw > 100) {
-    setValidationMessage("Enter an employee count between 1 and 100.");
+async function handleRenameEmployee(employee, input) {
+  const campaign = getActiveCampaign();
+  if (!campaign) return;
+
+  const trimmed = input.value.trim();
+  if (trimmed === employee.name) return;
+
+  const otherNames = state.employees
+    .filter((item) => item.id !== employee.id)
+    .map((item) => item.name);
+  const check = validateEmployeeNames([...otherNames, trimmed]);
+  if (!check.valid) {
+    setValidationMessage(check.error);
+    input.value = employee.name;
     return;
   }
 
-  if (raw > employeeNames.length) {
-    while (employeeNames.length < raw) {
-      employeeNames.push(nextDefaultEmployeeName(employeeNames));
+  setValidationMessage("");
+  input.disabled = true;
+  try {
+    const workspace = await api.renameEmployee(campaign.id, employee.id, trimmed);
+    applyWorkspaceData(campaign.id, workspace);
+    renderEmployeeRoster();
+    if (state.employeeAssignments.length) {
+      renderDistributionOverview();
+      renderEmployeeAssignments();
+      renderSelectedWorklist();
     }
-  } else if (raw < employeeNames.length) {
-    employeeNames = employeeNames.slice(0, raw);
+    showToast(`Renamed employee to ${trimmed}.`);
+  } catch (error) {
+    setValidationMessage(error.message);
+    input.value = employee.name;
+  } finally {
+    input.disabled = false;
+  }
+}
+
+async function handleRemoveEmployee(employee) {
+  const campaign = getActiveCampaign();
+  if (!campaign) return;
+
+  setValidationMessage("");
+  try {
+    const result = await api.deleteEmployee(campaign.id, employee.id);
+    applyWorkspaceData(campaign.id, result.workspace);
+    renderEmployeeRoster();
+    refreshDistributionView();
+    if (state.plannedCustomers.length && state.employees.length && state.employeeAssignments.length) {
+      showToast(`Removed ${employee.name}. Click Allocate to redistribute unassigned customers.`);
+    } else {
+      showToast(`Removed ${employee.name}.`);
+    }
+  } catch (error) {
+    setValidationMessage(error.message);
+    showToast(`Could not remove employee: ${error.message}`);
+  }
+}
+
+async function handleEmployeeCountChange() {
+  const campaign = getActiveCampaign();
+  const countInput = byId("employee-count");
+  if (!campaign) {
+    setValidationMessage("Select a campaign before editing employees.");
+    return;
+  }
+
+  const raw = Number(countInput.value);
+  if (!Number.isInteger(raw) || raw < 0 || raw > 100) {
+    setValidationMessage("Enter an employee count between 0 and 100.");
+    return;
   }
 
   setValidationMessage("");
-  renderEmployeeRoster();
+  countInput.disabled = true;
+  try {
+    if (raw > state.employees.length) {
+      while (state.employees.length < raw) {
+        const candidate = nextDefaultEmployeeName(state.employees.map((e) => e.name));
+        const created = await api.addEmployee(campaign.id, candidate);
+        state.employees = [...state.employees, created];
+      }
+      renderEmployeeRoster();
+    } else if (raw < state.employees.length) {
+      let latestWorkspace = null;
+      while (state.employees.length > raw) {
+        const last = state.employees[state.employees.length - 1];
+        const result = await api.deleteEmployee(campaign.id, last.id);
+        latestWorkspace = result.workspace;
+        state.employees = Array.isArray(latestWorkspace?.employees) ? latestWorkspace.employees : [];
+      }
+      if (latestWorkspace) {
+        applyWorkspaceData(campaign.id, latestWorkspace);
+      }
+      renderEmployeeRoster();
+      refreshDistributionView();
+    }
+  } catch (error) {
+    setValidationMessage(error.message);
+    showToast(`Could not update employee count: ${error.message}`);
+    renderEmployeeRoster();
+  } finally {
+    countInput.disabled = false;
+  }
 }
 
-function handleAddEmployee() {
-  if (employeeNames.length >= 100) {
+async function handleAddEmployee() {
+  const campaign = getActiveCampaign();
+  if (!campaign) {
+    setValidationMessage("Select a campaign before adding employees.");
+    return;
+  }
+  if (state.employees.length >= 100) {
     setValidationMessage("Maximum of 100 employees supported.");
     return;
   }
 
   const input = byId("new-employee-name");
-  const candidate = input.value.trim() || nextDefaultEmployeeName(employeeNames);
-  const check = validateEmployeeNames([...employeeNames, candidate]);
+  const candidate = input.value.trim();
+  if (!candidate) {
+    setValidationMessage("Enter an employee name before clicking Add.");
+    input.focus();
+    return;
+  }
 
+  const existingNames = state.employees.map((item) => item.name);
+  const check = validateEmployeeNames([...existingNames, candidate]);
   if (!check.valid) {
     setValidationMessage(check.error);
     return;
   }
 
-  employeeNames.push(candidate);
-  input.value = "";
+  const addBtn = byId("add-employee-btn");
+  addBtn.disabled = true;
   setValidationMessage("");
-  renderEmployeeRoster();
+  try {
+    const created = await api.addEmployee(campaign.id, candidate);
+    state.employees = [...state.employees, created];
+    input.value = "";
+    renderEmployeeRoster();
+    showToast(`Added ${created.name} to team roster.`);
+  } catch (error) {
+    setValidationMessage(error.message);
+    showToast(`Could not add employee: ${error.message}`);
+  } finally {
+    addBtn.disabled = false;
+  }
 }
 
 function renderSelectedWorklist() {
@@ -335,6 +444,7 @@ function renderSelectedWorklist() {
 function renderDistributionOverview() {
   const assignments = state.employeeAssignments;
   const totalCustomers = state.plannedCustomers.length;
+  const totalAssigned = assignments.reduce((sum, e) => sum + e.customers.length, 0);
   const totalEmployees = assignments.length;
 
   const counts = assignments.map((e) => e.customers.length);
@@ -342,7 +452,7 @@ function renderDistributionOverview() {
   const maxCount = counts.length ? Math.max(...counts) : 0;
   const totalExpected = assignments.reduce((sum, e) => sum + e.expectedSubscriptions, 0);
 
-  byId("dist-kpi-customers").textContent = formatNumber(totalCustomers);
+  byId("dist-kpi-customers").textContent = formatNumber(totalAssigned);
   byId("dist-kpi-employees").textContent = formatNumber(totalEmployees);
   byId("dist-kpi-workload").textContent =
     minCount === maxCount
@@ -351,8 +461,9 @@ function renderDistributionOverview() {
   byId("dist-kpi-expected").textContent = totalExpected.toFixed(1);
 
   byId("distribution-result-title").textContent = `${formatNumber(totalEmployees)} employee worklists`;
-  byId("distribution-total-label").textContent =
-    `${formatNumber(totalCustomers)} customers · ${formatNumber(totalEmployees)} employees`;
+  byId("distribution-total-label").textContent = totalAssigned < totalCustomers
+    ? `${formatNumber(totalAssigned)} / ${formatNumber(totalCustomers)} assigned · ${formatNumber(totalEmployees)} employees`
+    : `${formatNumber(totalCustomers)} customers · ${formatNumber(totalEmployees)} employees`;
 }
 
 function renderEmployeeAssignments() {
@@ -426,40 +537,62 @@ function renderEmployeeAssignments() {
   grid.replaceChildren(...cards);
 }
 
-function allocateEmployees() {
-  if (!state.plannedCustomers.length) {
+async function allocateEmployees() {
+  const campaign = getActiveCampaign();
+  if (!campaign || !state.plannedCustomers.length) {
     showToast("Create a contact shortlist on the Plan or Customers tab first.");
     return;
   }
 
-  const validation = validateEmployeeNames(employeeNames);
+  if (!state.employees.length) {
+    const msg = "Add at least one employee before allocating customers.";
+    setValidationMessage(msg);
+    showToast(msg);
+    byId("new-employee-name").focus();
+    return;
+  }
+
+  const validation = validateEmployeeNames(state.employees.map((e) => e.name));
   if (!validation.valid) {
     setValidationMessage(validation.error);
     showToast(validation.error);
     return;
   }
 
+  const allocateBtn = byId("allocate-employees");
+  const allocateLabel = allocateBtn.querySelector("span:first-child");
+  allocateBtn.disabled = true;
+  if (allocateLabel) allocateLabel.textContent = "Allocating & saving…";
   setValidationMessage("");
-  employeeNames = validation.normalized;
-  renderEmployeeRoster();
 
-  state.employeeAssignments = allocateRoundRobin(state.plannedCustomers, employeeNames);
-  selectedEmployeeIndex = 0;
-  worklistLimit = "5";
+  try {
+    const workspace = await api.allocateDistribution(campaign.id);
+    applyWorkspaceData(campaign.id, workspace);
+    selectedEmployeeIndex = 0;
+    worklistLimit = "5";
 
-  byId("distribution-results").hidden = false;
-  renderDistributionOverview();
-  renderEmployeeAssignments();
-  renderSelectedWorklist();
+    renderEmployeeRoster();
+    byId("distribution-results").hidden = false;
+    renderDistributionOverview();
+    renderEmployeeAssignments();
+    renderSelectedWorklist();
 
-  byId("distribution-status").textContent =
-    `Allocated ${formatNumber(state.plannedCustomers.length)} ranked customers across ${formatNumber(employeeNames.length)} employees using round-robin assignment.`;
-  showToast(`Distribution complete — ${formatNumber(state.plannedCustomers.length)} customers assigned.`);
+    byId("distribution-status").textContent =
+      `Allocated and saved ${formatNumber(state.plannedCustomers.length)} customers across ${formatNumber(state.employees.length)} employees using round-robin assignment.`;
+    showToast(`Distribution saved — ${formatNumber(state.plannedCustomers.length)} customers assigned.`);
+  } catch (error) {
+    setValidationMessage(error.message);
+    showToast(`Could not allocate customers: ${error.message}`);
+  } finally {
+    allocateBtn.disabled = false;
+    if (allocateLabel) allocateLabel.textContent = "Allocate planned customers";
+  }
 }
 
 export function refreshDistributionView() {
   const campaign = getActiveCampaign();
   byId("distribution-campaign-label").textContent = campaignDisplayName(campaign);
+  renderEmployeeRoster();
 
   const shortlistCount = state.plannedCustomers.length;
   byId("distribution-empty-callout").hidden = shortlistCount > 0;
@@ -467,7 +600,6 @@ export function refreshDistributionView() {
     shortlistCount > 0 ? `${formatNumber(shortlistCount)} customers` : "No shortlist selected";
 
   if (!shortlistCount) {
-    state.employeeAssignments = [];
     byId("distribution-results").hidden = true;
     byId("employee-worklist-panel").hidden = true;
     byId("distribution-status").textContent =
@@ -480,10 +612,21 @@ export function refreshDistributionView() {
     renderDistributionOverview();
     renderEmployeeAssignments();
     renderSelectedWorklist();
+
+    const totalAssigned = state.employeeAssignments.reduce((sum, emp) => sum + emp.customers.length, 0);
+    if (totalAssigned < shortlistCount) {
+      byId("distribution-status").textContent =
+        `${formatNumber(totalAssigned)} of ${formatNumber(shortlistCount)} shortlisted customers assigned (${formatNumber(shortlistCount - totalAssigned)} unassigned). Click Allocate planned customers to redistribute evenly.`;
+    } else {
+      byId("distribution-status").textContent =
+        `Showing saved round-robin allocation: ${formatNumber(totalAssigned)} customers across ${formatNumber(state.employeeAssignments.length)} employees.`;
+    }
   } else {
     byId("distribution-results").hidden = true;
-    byId("distribution-status").textContent =
-      `${formatNumber(shortlistCount)} customers ready in the shortlist. Review your team roster and click Allocate.`;
+    byId("employee-worklist-panel").hidden = true;
+    byId("distribution-status").textContent = state.employees.length
+      ? `${formatNumber(shortlistCount)} customers ready in the shortlist across ${formatNumber(state.employees.length)} employee(s). Click Allocate planned customers to save assignments.`
+      : `${formatNumber(shortlistCount)} customers ready in the shortlist. Add employees above before allocating.`;
   }
 }
 

@@ -1,18 +1,18 @@
-import { API_BASE_URL } from "./api.js?v=10";
-import { state, resetDerivedCampaignData } from "./state.js?v=10";
-import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=10";
+import { API_BASE_URL } from "./api.js?v=14";
+import { state, getActiveCampaign, resetDerivedCampaignData, loadCampaignWorkspace } from "./state.js?v=14";
+import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=14";
 import {
   initCampaigns,
   loadCampaigns,
   loadSystemStatus,
   selectCampaign,
   renderSelectedCampaignSummary
-} from "./campaigns.js?v=10";
-import { initDashboard, loadDashboard } from "./dashboard.js?v=10";
-import { initCustomers, loadCustomers } from "./customers.js?v=10";
-import { initPlanner, loadPlanData } from "./planner.js?v=10";
-import { initDistribution, refreshDistributionView } from "./distribution.js?v=10";
-import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=10";
+} from "./campaigns.js?v=14";
+import { initDashboard, loadDashboard } from "./dashboard.js?v=14";
+import { initCustomers, loadCustomers } from "./customers.js?v=14";
+import { initPlanner, loadPlanData } from "./planner.js?v=14";
+import { initDistribution, refreshDistributionView } from "./distribution.js?v=14";
+import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=14";
 
 const VIEW_META = {
   dashboard: {
@@ -41,7 +41,17 @@ const VIEW_META = {
   }
 };
 
-function showSection(section) {
+async function ensureActiveWorkspaceLoaded({ force = false } = {}) {
+  const campaign = getActiveCampaign();
+  if (!campaign) return;
+  try {
+    await loadCampaignWorkspace(campaign.id, { force });
+  } catch (error) {
+    showToast(`Could not load saved campaign workspace: ${error.message}`);
+  }
+}
+
+async function showSection(section) {
   const target = VIEW_META[section] ? section : "dashboard";
 
   byId("dashboard-view").hidden = target !== "dashboard";
@@ -58,6 +68,8 @@ function showSection(section) {
   byId("page-title").textContent = VIEW_META[target].title;
   byId("page-description").textContent = VIEW_META[target].description;
 
+  await ensureActiveWorkspaceLoaded();
+
   if (target === "dashboard") loadDashboard();
   if (target === "customers") loadCustomers(true);
   if (target === "plan") loadPlanData();
@@ -65,7 +77,9 @@ function showSection(section) {
   if (target === "review") loadReview();
 }
 
-function handleActiveCampaignChanged() {
+async function handleActiveCampaignChanged() {
+  await ensureActiveWorkspaceLoaded({ force: true });
+
   if (!byId("dashboard-view").hidden) loadDashboard();
   if (!byId("customers-view").hidden) loadCustomers(true);
   if (!byId("plan-view").hidden) loadPlanData();
@@ -89,12 +103,12 @@ function setupNavigation() {
     });
   });
 
-  byId("campaign-switcher").addEventListener("change", (event) => {
+  byId("campaign-switcher").addEventListener("change", async (event) => {
     const campaign = state.campaigns.find((item) => String(item.id) === event.target.value);
     if (!campaign) return;
     selectCampaign(campaign);
     resetDerivedCampaignData();
-    handleActiveCampaignChanged();
+    await handleActiveCampaignChanged();
     showToast(`Working campaign set to ${campaignDisplayName(campaign)}.`);
   });
 }
@@ -119,6 +133,7 @@ async function init() {
 
   try {
     await loadCampaigns();
+    await ensureActiveWorkspaceLoaded({ force: true });
   } catch (error) {
     const switcher = byId("campaign-switcher");
     switcher.replaceChildren(new Option("Campaigns unavailable", ""));

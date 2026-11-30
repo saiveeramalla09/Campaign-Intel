@@ -1,6 +1,6 @@
-import { api } from "./api.js";
-import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js";
-import { selectCampaign, loadCampaigns } from "./campaigns.js";
+import { api } from "./api.js?v=14";
+import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js?v=14";
+import { selectCampaign, loadCampaigns } from "./campaigns.js?v=14";
 import {
   byId,
   showToast,
@@ -9,7 +9,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js";
+} from "./ui.js?v=14";
 import {
   calculateCampaignSummary,
   createCumulativeChart,
@@ -18,7 +18,7 @@ import {
   createProbabilityChart,
   destroyAllReviewCharts,
   destroyChart
-} from "./reviewCharts.js";
+} from "./reviewCharts.js?v=14";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 let onCampaignSelectCallback = () => {};
@@ -52,7 +52,7 @@ export function summarizeAllocationState(assignments) {
       hasAllocation: false,
       employeeCount: 0,
       rangeLabel: "Not distributed",
-      detailLabel: "No allocation in current session"
+      detailLabel: "No saved allocation yet"
     };
   }
   const counts = list.map((emp) => (Array.isArray(emp.customers) ? emp.customers.length : 0));
@@ -119,7 +119,7 @@ function renderCampaignOverviewKPIs(campaign) {
   byId("review-kpi-uploaded").textContent = formatNumber(summary.totalUploaded);
   byId("review-kpi-selected").textContent = formatNumber(summary.selectedForContact);
   byId("review-kpi-selected-note").textContent = summary.selectedForContact > 0
-    ? (state.shortlistSource === "manual" ? "Manual shortlist (session)" : "Ranked shortlist (session)")
+    ? (state.shortlistSource === "manual" ? "Manual shortlist (saved)" : "Ranked shortlist (saved)")
     : "No shortlist selected yet";
   byId("review-kpi-remaining").textContent = formatNumber(summary.remainingOutsideShortlist);
 
@@ -159,7 +159,7 @@ function renderEmployeeWorkloadSection(campaign) {
   emptyBox.hidden = true;
   canvasWrap.hidden = false;
   byId("review-employee-subtitle").textContent =
-    `Showing ${formatNumber(state.employeeAssignments.length)} employees from the current browser session.`;
+    `Showing ${formatNumber(state.employeeAssignments.length)} employees saved for this campaign.`;
   createEmployeeWorkloadChart(byId("review-employee-chart"), state.employeeAssignments);
 }
 
@@ -306,10 +306,10 @@ export function renderReviewHistory() {
     button.className = "table-action";
     button.textContent = isActive ? "Active" : "Inspect";
     button.disabled = isActive;
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       selectCampaign(campaign);
       resetDerivedCampaignData();
-      onCampaignSelectCallback(campaign);
+      await onCampaignSelectCallback(campaign);
       renderReviewCampaign();
       renderReviewHistory();
       showToast(`Working campaign set to ${campaignDisplayName(campaign)}.`);

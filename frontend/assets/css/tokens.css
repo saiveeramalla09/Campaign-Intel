@@ -1,43 +1,50 @@
 :root {
   color-scheme: light;
 
-  /* Warm ledger paper & ink neutrals */
-  --paper: #f5f3ed;
-  --paper-deep: #ece9df;
-  --surface: #fbfaf6;
-  --surface-raised: #fffefa;
-  --surface-muted: #f1efe7;
+  /* Deep Navy & Banking Emerald design tokens */
+  --paper: #f5f7fa;
+  --paper-deep: #eef2f6;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-muted: #eef2f6;
 
-  --ink: #202b36;
-  --ink-soft: #4e5963;
-  --muted: #697074;
+  --ink: #081c2d;
+  --ink-soft: #475569;
+  --muted: #7c8792;
 
-  /* Hairlines & borders */
-  --rule: rgba(32, 43, 54, 0.12);
-  --rule-strong: rgba(32, 43, 54, 0.22);
-  --rule-dark: #b9b8af;
+  /* Borders */
+  --rule: #e2e8f0;
+  --rule-strong: #cbd5e1;
+  --rule-dark: #cbd5e1;
 
   /* Brand & semantic accents */
-  --blue: #254b63;
-  --blue-deep: #173448;
-  --amber: #c18a36;
-  --amber-ink: #84591b;
-  --amber-pale: #f3ead8;
-  --amber-rule: #e2d1b0;
-  --green: #2f6b4f;
-  --green-pale: #e5eee7;
-  --red: #a53f34;
-  --red-pale: #f4e8e4;
+  --navy: #081c2d;
+  --emerald: #1f7a63;
+  --emerald-hover: #165b49;
+  --emerald-tint: #e8f5f1;
+  --blue-info: #e0f2fe;
+  --blue-info-ink: #075985;
+
+  --blue: #1f7a63;
+  --blue-deep: #081c2d;
+  --amber: #d97706;
+  --amber-ink: #92400e;
+  --amber-pale: #fef3c7;
+  --amber-rule: #fde68a;
+  --green: #1f7a63;
+  --green-pale: #e8f5f1;
+  --red: #b42318;
+  --red-pale: #fef2f2;
 
   /* Priority bands (P1-P4) */
-  --p1-bg: #f3e5d7;
-  --p1-fg: #844c1f;
-  --p2-bg: #f3eddc;
-  --p2-fg: #755b20;
-  --p3-bg: #e7efe9;
-  --p3-fg: #3b5f4a;
-  --p4-bg: #ecece9;
-  --p4-fg: #545b5e;
+  --p1-bg: #e8f5f1;
+  --p1-fg: #165b49;
+  --p2-bg: #e0f2fe;
+  --p2-fg: #075985;
+  --p3-bg: #fef3c7;
+  --p3-fg: #92400e;
+  --p4-bg: #f1f5f9;
+  --p4-fg: #475569;
 
   /* Typography */
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -63,11 +70,11 @@
 
   /* Radii */
   --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
 
   /* Depth & motion */
-  --shadow-soft: 0 1px 2px rgba(32, 43, 54, 0.05), 0 8px 24px rgba(32, 43, 54, 0.04);
+  --shadow-soft: 0 1px 3px rgba(8, 28, 45, 0.05), 0 4px 12px rgba(8, 28, 45, 0.03);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 150ms;
   --duration-base: 220ms;

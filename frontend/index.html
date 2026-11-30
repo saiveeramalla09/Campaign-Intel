@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f5f3ed">
+  <meta name="theme-color" content="#f5f7fa">
   <title>CampaignIntel — Workspace</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/tokens.css?v=10">
-  <link rel="stylesheet" href="assets/css/app.css?v=10">
-  <script src="assets/vendor/chart.umd.min.js?v=10"></script>
-  <script type="module" src="assets/js/app.js?v=10"></script>
+  <link rel="stylesheet" href="assets/css/tokens.css?v=12">
+  <link rel="stylesheet" href="assets/css/app.css?v=12">
+  <script src="assets/vendor/chart.umd.min.js?v=12"></script>
+  <script type="module" src="assets/js/app.js?v=14"></script>
 </head>
 <body>
   <div class="app-frame">
@@ -93,8 +93,8 @@
             </dl>
 
             <div class="dashboard-intel-note">
-              <p id="dash-intelligence-summary">Upload a customer CSV on Campaigns to score term-deposit subscription probabilities.</p>
-              <small>Expected subscriptions are calculated by summing predicted probabilities across the selected shortlist, not guaranteed outcomes.</small>
+              <p id="dash-intelligence-summary">Upload a customer CSV on Campaigns to score subscription probabilities.</p>
+              <small>Expected subscriptions sum predicted probabilities, not guaranteed outcomes.</small>
             </div>
           </div>
 
@@ -146,7 +146,7 @@
             <div>
               <p class="eyebrow">Priority distribution</p>
               <h2 id="dash-priority-title">Customer breakdown across P1–P4</h2>
-              <p class="section-description">Customers with equal predicted probabilities are grouped into the same priority band.</p>
+              <p class="section-description">Customers with equal probabilities share the same band.</p>
             </div>
             <button class="quiet-button" type="button" data-dash-nav="customers">Open ranked list</button>
           </div>
@@ -180,7 +180,6 @@
             <div>
               <p class="eyebrow">Recent campaigns</p>
               <h2 id="dash-recent-title">Saved campaign uploads</h2>
-              <p class="section-description">Switch the active working campaign or upload a new file on Campaigns.</p>
             </div>
             <button class="quiet-button" type="button" data-dash-nav="campaigns">Manage uploads</button>
           </div>
@@ -265,9 +264,8 @@
             <div>
               <p class="eyebrow">Create a campaign</p>
               <h2 id="intake-title">Score a customer CSV</h2>
-              <p class="section-description">Upload customer records to calculate subscription probabilities and create a ranked shortlist.</p>
+              <p class="section-description">Upload customer records to score subscription probabilities and build a shortlist.</p>
             </div>
-            <span class="context-badge">Scored on connected model</span>
           </div>
 
           <div class="intake-grid">
@@ -308,13 +306,12 @@
                   <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
                 </span>
               </button>
-              <p class="privacy-note">The file is sent to your configured CampaignIntel backend for validation and prediction.</p>
             </form>
 
             <aside class="panel-muted intake-guidance">
               <p class="eyebrow">Before you upload</p>
               <h3>Required file format</h3>
-              <p>Your CSV must contain all 14 model input columns. Extra columns are ignored during prediction.</p>
+              <p>Include the 14 required input columns; extra columns are ignored.</p>
               <div class="guidance-stat"><strong>14</strong><span>required model features</span></div>
               <div class="guidance-stat"><strong>20 MB</strong><span>maximum file size</span></div>
               <div class="guidance-stat"><strong>50,000</strong><span>maximum customer rows</span></div>
@@ -348,7 +345,7 @@
             <div>
               <p class="eyebrow">Campaign library</p>
               <h2 id="saved-title">Saved campaigns</h2>
-              <p class="section-description">Select a previous upload to inspect its rankings, plan outreach, or export worklists.</p>
+              <p class="section-description">Select an upload to plan outreach or export worklists.</p>
             </div>
             <button class="quiet-button" id="refresh-campaigns" type="button">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
@@ -383,7 +380,7 @@
           <div>
             <p class="eyebrow">Contact planning</p>
             <h2 id="plan-title">Plan against a subscription goal</h2>
-            <p class="section-description">Estimate the contact volume required to reach your subscription target using ranked customer probabilities.</p>
+            <p class="section-description">Size your outreach list to meet your expected subscription target.</p>
           </div>
           <span class="context-badge" id="plan-campaign-label">No campaign selected</span>
         </div>
@@ -418,12 +415,12 @@
           <aside class="panel-muted plan-explainer">
             <p class="eyebrow">How the estimate works</p>
             <h3>Work backwards from the goal</h3>
-            <p>Customers are ranked from highest to lowest predicted subscription probability. The planner sums those probabilities in rank order until cumulative expected subscriptions reach your target.</p>
+            <p>Sums predicted probabilities in rank order until cumulative expected subscriptions reach your target.</p>
             <div class="plan-equation">
               <span>Expected subscriptions</span>
               <strong>Σ customer probabilities</strong>
             </div>
-            <p class="plan-caveat">Estimates reflect model probabilities, not guaranteed conversions or call answer rates.</p>
+            <p class="plan-caveat">Estimates reflect model probabilities, not guaranteed conversions or call answers.</p>
           </aside>
         </div>
 
@@ -467,7 +464,7 @@
               <div>
                 <p class="eyebrow">Scenario comparison</p>
                 <h3 id="plan-scenarios-title">Contact volume trade-offs</h3>
-                <p class="section-description">Compare expected subscriptions and diminishing returns across available contact volumes.</p>
+                <p class="section-description">Compare expected yield across 25%, 50%, 75%, and 100% contact volumes.</p>
               </div>
             </div>
             <div class="data-table-wrap">
@@ -523,14 +520,14 @@
           <div>
             <p class="eyebrow">Customer intelligence</p>
             <h2 id="customers-title">Ranked customer list</h2>
-            <p class="section-description">Every customer in the active campaign, ordered by predicted subscription probability.</p>
+            <p class="section-description">Customers ordered by predicted subscription probability.</p>
           </div>
           <span class="context-badge" id="customers-campaign-label">No campaign selected</span>
         </div>
 
         <div class="empty-callout" id="customers-empty-callout" hidden>
           <strong>No campaign selected</strong>
-          <p>Select a saved campaign from the header or upload a new CSV on the Campaigns tab.</p>
+          <p>Select a campaign from the header or upload a CSV on Campaigns.</p>
         </div>
 
         <div class="customer-summary-grid">
@@ -544,7 +541,7 @@
             <div>
               <p class="eyebrow">Priority intelligence</p>
               <h3 id="customer-priority-title">Full-campaign P1–P4 distribution</h3>
-              <p class="section-description">Nominal bands target 10% P1, 20% P2, 30% P3, and 40% P4. Customers with equal predicted probabilities are grouped into the same band, so actual shares may differ.</p>
+              <p class="section-description">Nominal bands: 10% P1, 20% P2, 30% P3, 40% P4. Tied probabilities share a band.</p>
             </div>
           </div>
           <div class="customer-band-strip" id="customer-band-strip">
@@ -641,15 +638,15 @@
         <div class="section-heading-row">
           <div>
             <p class="eyebrow">Workforce distribution</p>
-            <h2 id="distribution-title">Distribute the planned contact list</h2>
-            <p class="section-description">Assign the planned shortlist across employees in rank order and export individual CSV worklists.</p>
+            <h2 id="distribution-title">Distribute the contact shortlist</h2>
+            <p class="section-description">Assign shortlisted customers round-robin across employees and export CSV worklists.</p>
           </div>
           <span class="context-badge" id="distribution-campaign-label">No campaign selected</span>
         </div>
 
         <div class="empty-callout" id="distribution-empty-callout" hidden>
-          <strong>No contact shortlist available yet</strong>
-          <p>Open the Plan tab to calculate a contact plan, or select customers on the Customers tab and click "Use as shortlist".</p>
+          <strong>No shortlist available</strong>
+          <p>Create a shortlist on Plan or Customers first.</p>
         </div>
 
         <div class="distribution-layout">
@@ -657,14 +654,14 @@
             <p class="eyebrow">Team setup</p>
             <div class="plan-field">
               <label for="employee-count">Number of employees</label>
-              <input class="field-control" id="employee-count" type="number" min="1" max="100" step="1" value="4">
-              <span class="field-help">Adjusts the roster size below. You can also add, rename, or remove employees individually.</span>
+              <input class="field-control" id="employee-count" type="number" min="0" max="100" step="1" value="0">
+              <span class="field-help">Shows saved employees below; add or remove names individually.</span>
             </div>
 
             <div class="plan-field">
               <label for="new-employee-name">Add employee</label>
               <div class="employee-add-row">
-                <input class="field-control" id="new-employee-name" type="text" placeholder="Enter employee name (e.g. Ananya)" autocomplete="off">
+                <input class="field-control" id="new-employee-name" type="text" placeholder="Enter employee name" autocomplete="off">
                 <button class="quiet-button" id="add-employee-btn" type="button">Add</button>
               </div>
             </div>
@@ -687,7 +684,7 @@
           <aside class="panel-muted distribution-explainer">
             <p class="eyebrow">Allocation method</p>
             <h3>Round-robin distribution</h3>
-            <p>Customers are assigned in rank order, cycling through employees one at a time. Each team member receives a balanced workload across priority bands.</p>
+            <p>Assigns ranked customers one by one in rotation to balance workload and priority mix.</p>
             <div class="plan-equation">
               <span>Assignment sequence</span>
               <strong>Employee 1 → 2 → 3 → … → repeat</strong>
@@ -696,7 +693,7 @@
               <span>Current shortlist</span>
               <strong id="distribution-shortlist-summary">0 customers</strong>
             </div>
-            <p class="plan-caveat">Assumes equal employee capacity. Allocations are held in browser memory only (not saved to the backend) and exported as CSV files.</p>
+            <p class="plan-caveat">Assumes equal capacity. Plans, team rosters, and assignments are saved in MySQL.</p>
           </aside>
         </div>
 
@@ -765,26 +762,20 @@
            5. Review view
            ================================================================ -->
       <section class="review-view" id="review-view" hidden aria-labelledby="review-title">
-        <div class="section-heading-row">
-          <div>
-            <p class="eyebrow">Campaign review</p>
-            <h2 id="review-title">Review campaigns and model evidence</h2>
-            <p class="section-description">Inspect saved campaign records and held-out evaluation metrics for the connected prediction model.</p>
-          </div>
-          <button class="quiet-button" id="refresh-review" type="button">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
-            <span>Refresh review</span>
-          </button>
-        </div>
-
-        <section class="panel review-analytics-panel" aria-labelledby="review-overview-title">
+        <section class="panel review-analytics-panel" aria-labelledby="review-title">
           <div class="review-panel-heading">
             <div>
-              <p class="eyebrow">Campaign analytics</p>
-              <h3 id="review-overview-title">Campaign overview &amp; visual insights</h3>
-              <p class="section-description">Visualizes predicted subscription probabilities for the active campaign alongside your current shortlist and in-memory employee distribution.</p>
+              <p class="eyebrow">Campaign analytics &amp; review</p>
+              <h3 id="review-title">Campaign overview &amp; visual insights</h3>
+              <p class="section-description">Predicted probabilities, shortlist yield, and employee workload for the active campaign.</p>
             </div>
-            <span class="context-badge" id="review-analytics-badge">Loading</span>
+            <div class="review-header-actions">
+              <span class="context-badge" id="review-analytics-badge">Loading</span>
+              <button class="quiet-button" id="refresh-review" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+                <span>Refresh</span>
+              </button>
+            </div>
           </div>
 
           <div class="review-overview-kpis" id="review-overview-kpis">
@@ -875,13 +866,13 @@
                 </div>
               </div>
               <div class="review-chart-empty" id="review-employee-empty">
-                Employee distribution has not yet been completed for this session. Open the Distribution tab to allocate the shortlist across employees.
+                Not distributed yet. Go to Distribution.
               </div>
               <div class="review-chart-canvas-wrap is-compact" id="review-employee-canvas-wrap" hidden>
                 <canvas id="review-employee-chart" aria-label="Employee workload distribution stacked bar chart"></canvas>
               </div>
               <p class="review-chart-note">
-                Employee allocations are stored in browser memory only and are not persisted in MySQL.
+                Saved with the active campaign in MySQL.
               </p>
             </article>
           </div>
@@ -932,7 +923,7 @@
           </div>
 
           <p class="review-muted-caption" id="review-session-note">
-            Expected subscriptions are model estimates, not guaranteed outcomes. Employee allocations are stored in the current browser session only.
+            Expected subscriptions are model estimates, not guaranteed outcomes. Campaign plans and employee assignments are saved in MySQL.
           </p>
           <p class="review-empty-note" id="review-no-campaign" hidden>No saved campaign is selected. Upload a CSV to create a campaign, or select one from the header.</p>
         </section>
@@ -942,7 +933,7 @@
             <div>
               <p class="eyebrow">Saved records</p>
               <h3 id="review-history-title">Campaign history</h3>
-              <p class="section-description">Campaigns saved by the backend. Select one to inspect its summary and make it active.</p>
+              <p class="section-description">Select a saved campaign to inspect.</p>
             </div>
             <span class="context-badge" id="review-history-count">— campaigns</span>
           </div>

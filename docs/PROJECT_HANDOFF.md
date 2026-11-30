@@ -19,14 +19,14 @@ This document is the complete technical handover for **CampaignIntel** (`https:/
 ```mermaid
 flowchart LR
     subgraph Browser["Frontend SPA (Port 5500 - HTML/CSS/ES Modules)"]
-        UI["Campaigns, Customers, Review Views"]
-        MEM["Frontend-Only State (state.js)\nPlan, Manual Shortlist, Round-Robin Distribution\n(Browser Memory Only — NOT Persisted)"]
-        CSV["Client-Side CSV Export"]
-        MEM --> CSV
+        UI["Dashboard, Campaigns, Plan, Customers, Distribution, Review Views"]
+        STATE["Workspace State Cache (state.js)\nHydrated from MySQL on Load & Campaign Switch"]
+        CSV["On-Demand Client-Side CSV Export"]
+        STATE --> CSV
     end
 
     subgraph Backend["FastAPI Backend (Port 8000 - Python 3.12)"]
-        API["main.py\nCSV Validation, Ranking, P1-P4 Banding"]
+        API["main.py\nCSV Validation, Ranking, Plan, Employees & Allocation APIs"]
         ML["Calibrated Random Forest\nmodel_pipeline.joblib (scikit-learn 1.9.0)"]
         DBLayer["database.py\nSQLAlchemy Core + PyMySQL"]
         API --> ML
@@ -34,18 +34,18 @@ flowchart LR
     end
 
     subgraph Storage["MySQL Server (Port 3306)"]
-        DB[("campaignintel\ncampaigns & customers tables")]
+        DB[("campaignintel\ncampaigns, customers, campaign_plans,\ncampaign_shortlist, campaign_employees,\ncustomer_assignments")]
     end
 
     UI -->|"HTTP/JSON & FormData"| API
-    UI -.->|"Reads ranked customers"| MEM
+    API -->|"Restores & persists workspace"| STATE
     DBLayer -->|"Transactional SQL"| DB
 ```
 
-- **HTML, CSS & JavaScript Frontend (`frontend/`)**: Single-page application served statically on port `5500`. Uses native ES modules (`fetch`) to call FastAPI, and holds planning/distribution state in browser memory (`state.js`).
-- **FastAPI Backend (`backend/app/main.py`)**: Validates uploaded CSVs, executes ML inference, computes ranks and `P1`–`P4` bands, and exposes REST endpoints on port `8000`.
+- **HTML, CSS & JavaScript Frontend (`frontend/`)**: Single-page application served statically on port `5500`. Uses native ES modules (`fetch`) to call FastAPI, hydrates persisted campaign planning and employee distribution from `/campaigns/{id}/workspace`, and generates CSV exports on demand.
+- **FastAPI Backend (`backend/app/main.py`)**: Validates uploaded CSVs, executes ML inference, computes ranks and `P1`–`P4` bands, manages persisted plans/employees/round-robin assignments, and exposes REST endpoints on port `8000`.
 - **Machine Learning Model (`backend/app/artifacts/model_pipeline.joblib`)**: Pre-trained scikit-learn `Pipeline` (`ColumnTransformer` + `CalibratedClassifierCV(RandomForestClassifier, method="isotonic")`).
-- **MySQL Database (`backend/app/database.py`)**: Stores `campaigns` and `customers` (predictions + 14 input features) via SQLAlchemy Core and `PyMySQL`.
+- **MySQL Database (`backend/app/database.py`)**: Stores `campaigns`, `customers`, `campaign_plans`, `campaign_shortlist`, `campaign_employees`, and `customer_assignments` via SQLAlchemy Core and `PyMySQL`.
 
 ---
 
@@ -54,10 +54,10 @@ flowchart LR
 | Path | Classification | Purpose |
 | --- | --- | --- |
 | `backend/app/main.py` | App execution | FastAPI app, CSV parsing/validation, ML inference, ranking, API routes |
-| `backend/app/database.py` | App execution | MySQL connection (`DATABASE_URL`), schema (`campaigns`, `customers`), transactions |
+| `backend/app/database.py` | App execution | MySQL connection (`DATABASE_URL`), 6-table schema (`campaigns`, `customers`, `campaign_plans`, `campaign_shortlist`, `campaign_employees`, `customer_assignments`), transactions |
 | `backend/app/artifacts/` | ML inference | `model_pipeline.joblib`, `model_metadata.json`, `training_profile.json` |
 | `backend/requirements.txt` | App execution | Pinned Python dependencies (`fastapi`, `scikit-learn==1.9.0`, `SQLAlchemy`, `PyMySQL`, `cryptography`) |
-| `backend/tests/test_api.py` | Testing | 37 automated API & MySQL integration tests (`A1`–`E11`) |
+| `backend/tests/test_api.py` | Testing | 47 automated API & MySQL integration tests (`A1`–`F10`) |
 | `frontend/index.html` | App execution | SPA shell containing all 6 views |
 | `frontend/assets/css/` | App execution | `tokens.css` (design tokens) and `app.css` (layout & component styles) |
 | `frontend/assets/js/` | App execution | Modular JS: `api.js`, `app.js`, `campaigns.js`, `customers.js`, `dashboard.js`, `distribution.js`, `planner.js`, `review.js`, `state.js`, `ui.js` |
@@ -80,11 +80,11 @@ flowchart LR
 | 3 | Predict probabilities (`predict_proba`) | ML Pipeline (`model_pipeline.joblib`) | — |
 | 4 | Sort high-to-low & assign `P1`–`P4` | FastAPI (`rank_customers`) | — |
 | 5 | Save `campaigns` + `customers` rows | FastAPI → MySQL (`save_campaign`) | **Yes (single transaction)** |
-| 6 | Set goal & capacity, compare scenarios | Frontend (`planner.js`) | **No (browser memory only)** |
-| 7 | Search/filter/manually select shortlist | Frontend (`customers.js`) | **No (browser memory only)** |
-| 8 | Assign employees via round-robin | Frontend (`distribution.js`) | **No (browser memory only)** |
-| 9 | Export per-employee / complete CSV | Frontend (`distribution.js`) | **No (downloaded file)** |
-| 10 | Open Review page | Frontend (`review.js`) + FastAPI (`/campaigns`, `/model-info`) | Campaign history & metrics from backend; shortlist/allocation summary from browser memory |
+| 6 | Set goal & capacity, save plan (`PUT /campaigns/{id}/plan`) | Frontend (`planner.js`) → FastAPI → MySQL | **Yes (`campaign_plans` + `campaign_shortlist`)** |
+| 7 | Search/filter/manually save shortlist (`PUT /campaigns/{id}/plan`) | Frontend (`customers.js`) → FastAPI → MySQL | **Yes (`campaign_plans` + `campaign_shortlist`)** |
+| 8 | Manage employees & allocate round-robin (`POST /employees`, `POST /distribution/allocate`) | Frontend (`distribution.js`) → FastAPI → MySQL | **Yes (`campaign_employees` + `customer_assignments`)** |
+| 9 | Export per-employee / complete CSV | Frontend (`distribution.js`) from saved assignments | **No (downloaded CSV generated on demand)** |
+| 10 | Open Review page / refresh browser | Frontend (`app.js`, `review.js`) + FastAPI (`/workspace`, `/campaigns`, `/model-info`) | **Yes (all workspace views restore from MySQL)** |
 
 ---
 
@@ -111,7 +111,11 @@ flowchart LR
 - `GET /campaigns` — Lists saved campaigns ordered newest first (`ORDER BY id DESC`).
 - `GET /campaigns/{campaign_id}` — Returns one campaign or `404`.
 - `GET /campaigns/{campaign_id}/customers?limit=50&offset=0` — Returns a paginated slice (`limit` `1–1000`) ordered by `rank` ascending.
-- `DELETE /campaigns/{campaign_id}` — Deletes child `customers` rows then the `campaigns` row in one transaction.
+- `GET /campaigns/{campaign_id}/workspace` — Returns `{ plan, shortlist_customers, employees, assignments }` for a campaign (empty/null defaults for legacy campaigns with 0 saved employees).
+- `PUT /campaigns/{campaign_id}/plan` — Validates `record_ids` ownership and saves `campaign_plans` + `campaign_shortlist` while clearing stale `customer_assignments` in one transaction.
+- `GET /campaigns/{campaign_id}/employees`, `POST /campaigns/{campaign_id}/employees`, `PUT /campaigns/{campaign_id}/employees/{employee_id}`, `DELETE /campaigns/{campaign_id}/employees/{employee_id}` — Manage campaign employees with stable IDs and duplicate-name rejection (`409`); deleting an employee clears only their assignments while keeping the shortlist.
+- `POST /campaigns/{campaign_id}/distribution/allocate` — Runs deterministic round-robin assignment across saved employees and persists `customer_assignments` atomically.
+- `DELETE /campaigns/{campaign_id}` — Deletes child assignments, shortlist, employees, plan, customers, and the `campaigns` row in one transaction.
 
 ---
 
@@ -120,7 +124,11 @@ flowchart LR
 - **Connection**: Configured via `DATABASE_URL` (`mysql+pymysql://...`), normalized in `_normalize_database_url()`, with `pool_pre_ping=True`. No silent SQLite fallback in application config.
 - **`campaigns`**: `id` (`INT` PK `AUTO_INCREMENT`), `name` (`VARCHAR(200)`), `filename` (`VARCHAR(200)`), `uploaded_at` (`DATETIME` default `CURRENT_TIMESTAMP`), `model_version` (`VARCHAR(100)`), `total_customers` (`INT`).
 - **`customers`**: Composite PK `(campaign_id, record_id)`, `campaign_id` FK → `campaigns.id`, `customer_id`, `rank` (`INT`), `probability` (`DOUBLE`), `band` (`VARCHAR(2)`), 14 model inputs, `true_outcome` (`VARCHAR(20)`), and index `ix_customers_rank(campaign_id, rank)`.
-- **Transactions**: `save_campaign()` and `delete_campaign()` both use `with engine.begin():`, guaranteeing atomic commit or full rollback on error.
+- **`campaign_plans`**: `campaign_id` (PK & FK → `campaigns.id`), `target_subscriptions`, `calling_capacity`, `planned_count`, `shortlist_source` (`"plan"` or `"manual"`), `updated_at`.
+- **`campaign_shortlist`**: Composite PK `(campaign_id, record_id)`, composite FK → `customers(campaign_id, record_id)`, `shortlist_order`.
+- **`campaign_employees`**: `id` (PK `AUTO_INCREMENT`), `campaign_id` (FK → `campaigns.id`), `name`, `display_order`, unique constraints `(campaign_id, name)` and `(campaign_id, id)`.
+- **`customer_assignments`**: Composite PK `(campaign_id, record_id)`, `employee_id`, `assigned_order`, composite FK `(campaign_id, record_id)` → `customers(campaign_id, record_id)`, and composite FK `(campaign_id, employee_id)` → `campaign_employees(campaign_id, id)` preventing cross-campaign employee assignments.
+- **Transactions**: `save_campaign()`, `save_campaign_plan()`, `delete_campaign_employee()`, `allocate_campaign_assignments()`, and `delete_campaign()` all use `with engine.begin():`, guaranteeing atomic commit or full rollback on error.
 
 ---
 
@@ -128,10 +136,10 @@ flowchart LR
 
 - **Dashboard (`dashboard.js`)**: Active campaign KPIs, `P1`–`P4` distribution bar/table, workflow progress tracker, shortlist source description (`plan` vs. `manual`), and recent campaigns with `#id` badges.
 - **Campaigns (`campaigns.js`)**: `/health` & `/model-info` status cards, CSV drag-and-drop upload, and saved campaigns table.
-- **Plan (`planner.js`)**: Fetches all campaign customers (`limit=1000`), computes `computeContactPlan(customers, target, capacity)`, and renders `25%` / `50%` / `75%` / `100%` scenarios (`computeScenarios`).
-- **Customers (`customers.js`)**: Fetches `50`-row pages, computes full-campaign `P1`–`P4` distribution, filters/sorts the active page with an accurate filtered footer, and builds manual shortlists (`Apply as shortlist`).
-- **Distribution (`distribution.js`)**: Editable employee roster (empty/duplicate validation), round-robin allocation (`index % employees.length`), workload cards, compact worklist viewer (`First 5` / `View all` dropdowns), and individual/complete UTF-8 BOM CSV exports.
-- **Review (`review.js`)**: Active campaign completion summary (using API + browser-memory state with explicit persistence caveats), campaign history table, and `/model-info` metrics + limitations.
+- **Plan (`planner.js`)**: Fetches all campaign customers (`limit=1000`), restores saved inputs from `state.campaignPlan`, computes `computeContactPlan(customers, target, capacity)`, renders `25%` / `50%` / `75%` / `100%` scenarios (`computeScenarios`), previews 10 shortlist rows, and saves the complete shortlist to MySQL (`PUT /plan`).
+- **Customers (`customers.js`)**: Fetches `50`-row pages, computes full-campaign `P1`–`P4` distribution, filters/sorts the active page with an accurate filtered footer, and saves manual shortlists to MySQL (`PUT /plan`).
+- **Distribution (`distribution.js`)**: Database-backed employee roster (starts at 0 employees with an add-employee prompt for legacy campaigns; supports add, rename, remove, duplicate/empty validation), backend round-robin allocation (`POST /distribution/allocate`), workload cards, compact worklist viewer (`First 5` / `View all` dropdowns), and on-demand UTF-8 BOM CSV exports from persisted assignments.
+- **Review (`review.js`)**: Active campaign analytics & completion summary (using persisted API workspace state), campaign history table, and `/model-info` metrics + limitations.
 
 ---
 
@@ -147,13 +155,12 @@ flowchart LR
 8. **How are `P1`–`P4` assigned?** Sorted high-to-low; equal probabilities share the best rank in their tie group, mapped to `<=10%` (`P1`), `<=30%` (`P2`), `<=60%` (`P3`), and `<=100%` (`P4`).
 9. **What is round-robin distribution?** Iterates through the ranked shortlist and assigns `customer[i]` to `employees[i % count]`, balancing workload and priority mix across employees.
 10. **What happens if the database transaction fails?** `with engine.begin():` automatically rolls back the entire transaction so no partial `campaigns` or `customers` rows remain.
-11. **Which features are not persisted?** Contact plans, manual shortlist selections, and employee worklist allocations live only in `frontend/assets/js/state.js` (browser memory) and reset on reload.
+11. **How do plans, employees, and assignments survive refresh?** `PUT /campaigns/{id}/plan`, employee CRUD routes, and `POST /campaigns/{id}/distribution/allocate` persist rows in MySQL (`campaign_plans`, `campaign_shortlist`, `campaign_employees`, `customer_assignments`), and `GET /campaigns/{id}/workspace` restores them on startup and campaign switch.
 
 ---
 
 ## J. Known Limitations & Pending Work
 
-- **No backend persistence for plans or allocations**: Stored only in browser memory (`state.js`).
 - **No actual outcome capture**: Backend does not store whether a contacted customer answered or subscribed.
 - **Page-level filtering on Customers**: Search/filter/sort operates on the current `50`-row page.
 - **No authentication**: Designed for local single-manager demonstration.

@@ -1,5 +1,5 @@
-import { api } from "./api.js";
-import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js";
+import { api } from "./api.js?v=14";
+import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js?v=14";
 import {
   byId,
   showToast,
@@ -8,7 +8,7 @@ import {
   formatNumber,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js";
+} from "./ui.js?v=14";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 let onCampaignSelectCallback = () => {};
@@ -145,7 +145,7 @@ export async function loadSystemStatus() {
   }
 
   if (healthResult.status === "fulfilled" && modelResult.status === "fulfilled") {
-    byId("status-message").textContent = "API, model metadata, and database status retrieved from the running backend.";
+    byId("status-message").textContent = "Backend, model, and MySQL database connected.";
   }
 }
 

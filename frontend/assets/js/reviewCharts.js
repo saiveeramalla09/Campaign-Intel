@@ -1,4 +1,4 @@
-import { probabilityOf } from "./ui.js";
+import { probabilityOf } from "./ui.js?v=14";
 
 /**
  * reviewCharts.js
@@ -186,7 +186,7 @@ export function createPriorityChart(canvas, customers) {
         {
           label: "Customers",
           data: values,
-          backgroundColor: ["#0f766e", "#1d4ed8", "#64748b", "#cbd5e1"],
+          backgroundColor: ["#1f7a63", "#0284c7", "#d97706", "#9aa3a8"],
           borderRadius: 4,
           maxBarThickness: 56
         }
@@ -209,13 +209,14 @@ export function createPriorityChart(canvas, customers) {
       },
       scales: {
         x: {
-          title: { display: true, text: "Priority Band", color: "#334155" },
+          title: { display: true, text: "Priority Band", color: "#475569" },
           grid: { display: false }
         },
         y: {
           beginAtZero: true,
           ticks: { precision: 0 },
-          title: { display: true, text: "Customer Count", color: "#334155" }
+          grid: { color: "#e2e8f0" },
+          title: { display: true, text: "Customer Count", color: "#475569" }
         }
       }
     }
@@ -242,7 +243,7 @@ export function createProbabilityChart(canvas, customers) {
         {
           label: "Customers",
           data: histogram.counts,
-          backgroundColor: "#1d4ed8",
+          backgroundColor: "#081c2d",
           borderRadius: 4,
           maxBarThickness: 44
         }
@@ -263,13 +264,14 @@ export function createProbabilityChart(canvas, customers) {
       },
       scales: {
         x: {
-          title: { display: true, text: "Predicted Subscription Probability", color: "#334155" },
+          title: { display: true, text: "Predicted Subscription Probability", color: "#475569" },
           grid: { display: false }
         },
         y: {
           beginAtZero: true,
           ticks: { precision: 0 },
-          title: { display: true, text: "Number of Customers", color: "#334155" }
+          grid: { color: "#e2e8f0" },
+          title: { display: true, text: "Number of Customers", color: "#475569" }
         }
       }
     }
@@ -291,8 +293,8 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
     {
       label: "Cumulative expected subscriptions",
       data: curve.expectedSubscriptions,
-      borderColor: "#1e3a8a",
-      backgroundColor: "rgba(30, 58, 138, 0.08)",
+      borderColor: "#1f7a63",
+      backgroundColor: "rgba(31, 122, 99, 0.09)",
       fill: true,
       borderWidth: 2,
       pointRadius: curve.contacts.length <= 25 ? 3 : 0,
@@ -311,8 +313,8 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
     datasets.push({
       label: `Current shortlist (${shortlistSize} customers)`,
       data: markerData,
-      borderColor: "#047857",
-      backgroundColor: "#059669",
+      borderColor: "#081c2d",
+      backgroundColor: "#081c2d",
       pointRadius: 7,
       pointHoverRadius: 9,
       showLine: false
@@ -349,13 +351,14 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
       },
       scales: {
         x: {
-          title: { display: true, text: "Number of Customers Contacted", color: "#334155" },
+          title: { display: true, text: "Number of Customers Contacted", color: "#475569" },
           ticks: { maxTicksLimit: 10 },
           grid: { display: false }
         },
         y: {
           beginAtZero: true,
-          title: { display: true, text: "Cumulative Expected Subscriptions", color: "#334155" }
+          grid: { color: "#e2e8f0" },
+          title: { display: true, text: "Cumulative Expected Subscriptions", color: "#475569" }
         }
       }
     }
@@ -394,10 +397,10 @@ export function createEmployeeWorkloadChart(canvas, assignments) {
     data: {
       labels: employeeNames,
       datasets: [
-        { label: "P1", data: p1Counts, backgroundColor: "#0f766e" },
-        { label: "P2", data: p2Counts, backgroundColor: "#1d4ed8" },
-        { label: "P3", data: p3Counts, backgroundColor: "#64748b" },
-        { label: "P4", data: p4Counts, backgroundColor: "#cbd5e1" }
+        { label: "P1", data: p1Counts, backgroundColor: "#1f7a63" },
+        { label: "P2", data: p2Counts, backgroundColor: "#0284c7" },
+        { label: "P3", data: p3Counts, backgroundColor: "#d97706" },
+        { label: "P4", data: p4Counts, backgroundColor: "#9aa3a8" }
       ]
     },
     options: {
@@ -409,14 +412,15 @@ export function createEmployeeWorkloadChart(canvas, assignments) {
       scales: {
         x: {
           stacked: true,
-          title: { display: true, text: "Employee", color: "#334155" },
+          title: { display: true, text: "Employee", color: "#475569" },
           grid: { display: false }
         },
         y: {
           stacked: true,
           beginAtZero: true,
           ticks: { precision: 0 },
-          title: { display: true, text: "Assigned Customers", color: "#334155" }
+          grid: { color: "#e2e8f0" },
+          title: { display: true, text: "Assigned Customers", color: "#475569" }
         }
       }
     }

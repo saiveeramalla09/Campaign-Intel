@@ -39,6 +39,33 @@ export const api = {
   modelInfo: () => request("/model-info"),
   campaigns: () => request("/campaigns"),
   campaign: (campaignId) => request(`/campaigns/${encodeURIComponent(campaignId)}`),
+  workspace: (campaignId) => request(`/campaigns/${encodeURIComponent(campaignId)}/workspace`),
+  savePlan: (campaignId, payload) =>
+    request(`/campaigns/${encodeURIComponent(campaignId)}/plan`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }),
+  addEmployee: (campaignId, name) =>
+    request(`/campaigns/${encodeURIComponent(campaignId)}/employees`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name })
+    }),
+  renameEmployee: (campaignId, employeeId, name) =>
+    request(`/campaigns/${encodeURIComponent(campaignId)}/employees/${encodeURIComponent(employeeId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name })
+    }),
+  deleteEmployee: (campaignId, employeeId) =>
+    request(`/campaigns/${encodeURIComponent(campaignId)}/employees/${encodeURIComponent(employeeId)}`, {
+      method: "DELETE"
+    }),
+  allocateDistribution: (campaignId) =>
+    request(`/campaigns/${encodeURIComponent(campaignId)}/distribution/allocate`, {
+      method: "POST"
+    }),
   customers: (campaignId, limit = 50, offset = 0) =>
     request(`/campaigns/${encodeURIComponent(campaignId)}/customers?limit=${limit}&offset=${offset}`),
   uploadCampaign: (formData) => request("/predict-csv", { method: "POST", body: formData }),

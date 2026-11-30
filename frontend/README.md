@@ -4,11 +4,11 @@ Single-page vanilla HTML, CSS, and ES module frontend for the CampaignIntel Fast
 
 ## Structure
 
-- `index.html` — Shared application shell and all five workspace views (`Campaigns`, `Plan`, `Customers`, `Distribution`, `Review`).
+- `index.html` — Shared application shell and all six workspace views (`Dashboard`, `Campaigns`, `Plan`, `Customers`, `Distribution`, `Review`).
 - `assets/css/tokens.css` — Design tokens (colors, typography, 4px spacing scale, radii, motion).
 - `assets/css/app.css` — Shared components, layout shell, view styles, and responsive breakpoints.
 - `assets/js/api.js` — FastAPI HTTP client (`http://127.0.0.1:8000`).
-- `assets/js/state.js` — Shared in-memory state and `localStorage` campaign selection.
+- `assets/js/state.js` — Shared workspace state, `/workspace` hydration, and `localStorage` campaign selection.
 - `assets/js/ui.js` — DOM, formatting, and toast notification helpers.
 - `assets/js/campaigns.js` — System status, CSV upload, and saved campaign list.
 - `assets/js/customers.js` — Paginated ranked customer table and page-level search/priority filters.

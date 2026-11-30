@@ -10,12 +10,14 @@ Run:  uvicorn main:app --reload        Docs:  http://127.0.0.1:8000/docs
 import json
 from io import BytesIO
 from pathlib import Path
+from typing import Literal, Optional
 
 import joblib
 import pandas as pd
 import sklearn
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
 import database
 
@@ -368,3 +370,98 @@ def delete_campaign(campaign_id: int):
     get_campaign_or_404(campaign_id)
     database.delete_campaign(campaign_id)
     return {"deleted": campaign_id}
+
+
+# =====================================================================
+# 7. CAMPAIGN PLANNING, EMPLOYEES & CUSTOMER ASSIGNMENTS
+# =====================================================================
+
+class CampaignPlanRequest(BaseModel):
+    target_subscriptions: Optional[int] = Field(default=None, ge=1, le=MAX_ROWS)
+    calling_capacity: Optional[int] = Field(default=None, ge=1, le=MAX_ROWS)
+    shortlist_source: Literal["plan", "manual"] = "plan"
+    record_ids: list[str] = Field(default_factory=list)
+
+
+class EmployeeCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+
+
+@app.get("/campaigns/{campaign_id}/workspace")
+def campaign_workspace(campaign_id: int):
+    """Return saved plan, full shortlist, employees, and customer assignments."""
+    get_campaign_or_404(campaign_id)
+    return database.get_campaign_workspace(campaign_id)
+
+
+@app.put("/campaigns/{campaign_id}/plan")
+def save_campaign_plan(campaign_id: int, payload: CampaignPlanRequest):
+    """Save the active contact plan inputs and complete shortlist for a campaign."""
+    get_campaign_or_404(campaign_id)
+    try:
+        return database.save_campaign_plan(
+            campaign_id=campaign_id,
+            target_subscriptions=payload.target_subscriptions,
+            calling_capacity=payload.calling_capacity,
+            shortlist_source=payload.shortlist_source,
+            record_ids=payload.record_ids,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/campaigns/{campaign_id}/employees")
+def list_campaign_employees(campaign_id: int):
+    """List saved employees for a campaign in display order."""
+    get_campaign_or_404(campaign_id)
+    return database.list_campaign_employees(campaign_id)
+
+
+@app.post("/campaigns/{campaign_id}/employees", status_code=201)
+def create_campaign_employee(campaign_id: int, payload: EmployeeCreateRequest):
+    """Add an employee to a campaign roster."""
+    get_campaign_or_404(campaign_id)
+    try:
+        return database.add_campaign_employee(campaign_id, payload.name)
+    except database.DuplicateEmployeeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.put("/campaigns/{campaign_id}/employees/{employee_id}")
+def update_campaign_employee(campaign_id: int, employee_id: int, payload: EmployeeCreateRequest):
+    """Rename an existing employee without changing their ID or assignments."""
+    get_campaign_or_404(campaign_id)
+    try:
+        workspace = database.rename_campaign_employee(campaign_id, employee_id, payload.name)
+    except database.DuplicateEmployeeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if workspace is None:
+        raise HTTPException(404, f"Employee {employee_id} not found for campaign {campaign_id}.")
+    return workspace
+
+
+@app.delete("/campaigns/{campaign_id}/employees/{employee_id}")
+def remove_campaign_employee(campaign_id: int, employee_id: int):
+    """Remove an employee and clear only their assignments while keeping the shortlist."""
+    get_campaign_or_404(campaign_id)
+    deleted = database.delete_campaign_employee(campaign_id, employee_id)
+    if not deleted:
+        raise HTTPException(404, f"Employee {employee_id} not found for campaign {campaign_id}.")
+    return {
+        "deleted_employee_id": employee_id,
+        "workspace": database.get_campaign_workspace(campaign_id),
+    }
+
+
+@app.post("/campaigns/{campaign_id}/distribution/allocate")
+def allocate_campaign_distribution(campaign_id: int):
+    """Run deterministic round-robin allocation on the persisted shortlist and employees."""
+    get_campaign_or_404(campaign_id)
+    try:
+        return database.allocate_campaign_assignments(campaign_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc

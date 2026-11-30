@@ -1,10 +1,11 @@
-import { api } from "./api.js";
+import { api } from "./api.js?v=14";
 import {
   state,
   CUSTOMER_PAGE_SIZE,
   getActiveCampaign,
-  loadAllCampaignCustomers
-} from "./state.js";
+  loadAllCampaignCustomers,
+  applyWorkspaceData
+} from "./state.js?v=14";
 import {
   byId,
   showToast,
@@ -12,7 +13,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js";
+} from "./ui.js?v=14";
 
 function customerKey(customer) {
   return customer.record_id || `rank-${customer.rank}`;
@@ -257,19 +258,34 @@ export function initCustomers() {
     renderCustomerRows();
   });
 
-  byId("apply-customer-shortlist").addEventListener("click", () => {
+  byId("apply-customer-shortlist").addEventListener("click", async () => {
+    const campaign = getActiveCampaign();
+    if (!campaign) return;
     const selected = Array.from(state.selectedCustomers.values())
       .sort((a, b) => Number(a.rank) - Number(b.rank));
     if (!selected.length) return;
 
-    state.plannedCustomers = selected;
-    state.shortlistSource = "manual";
-    state.employeeAssignments = [];
-    byId("distribution-results").hidden = true;
-    byId("distribution-empty-callout").hidden = true;
-    byId("distribution-status").textContent =
-      `${formatNumber(selected.length)} manually selected customers are in the active shortlist. You can now distribute them across employees.`;
-    showToast(`Shortlist updated with ${formatNumber(selected.length)} selected customers.`);
+    const button = byId("apply-customer-shortlist");
+    button.disabled = true;
+
+    try {
+      const workspace = await api.savePlan(campaign.id, {
+        target_subscriptions: state.campaignPlan?.target_subscriptions || null,
+        calling_capacity: state.campaignPlan?.calling_capacity || null,
+        shortlist_source: "manual",
+        record_ids: selected.map((c) => c.record_id)
+      });
+      applyWorkspaceData(campaign.id, workspace);
+      byId("distribution-results").hidden = true;
+      byId("distribution-empty-callout").hidden = state.plannedCustomers.length > 0;
+      byId("distribution-status").textContent =
+        `${formatNumber(state.plannedCustomers.length)} manually selected customers are saved in the active shortlist. You can now distribute them across employees.`;
+      showToast(`Manual shortlist saved (${formatNumber(state.plannedCustomers.length)} customers).`);
+    } catch (error) {
+      showToast(`Could not save shortlist: ${error.message}`);
+    } finally {
+      button.disabled = state.selectedCustomers.size === 0;
+    }
   });
 
   byId("customers-prev").addEventListener("click", () => {

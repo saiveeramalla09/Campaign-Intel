@@ -1,4 +1,5 @@
-import { state, getActiveCampaign, loadAllCampaignCustomers } from "./state.js";
+import { api } from "./api.js?v=14";
+import { state, getActiveCampaign, loadAllCampaignCustomers, applyWorkspaceData } from "./state.js?v=14";
 import {
   byId,
   showToast,
@@ -6,9 +7,9 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js";
+} from "./ui.js?v=14";
 
-const SHORTLIST_PREVIEW_LIMIT = 50;
+const SHORTLIST_PREVIEW_LIMIT = 10;
 
 function resetPlanButton() {
   const button = byId("calculate-plan");
@@ -177,35 +178,8 @@ function renderShortlist(shortlist) {
   body.replaceChildren(...rows);
 }
 
-export function calculatePlan({ notify = false } = {}) {
-  const button = byId("calculate-plan");
-  const targetRaw = byId("subscription-target").value.trim();
-  const capacityRaw = byId("calling-capacity").value.trim();
-  const target = Number(targetRaw);
-  const capacity = Number(capacityRaw);
+function renderPlanSummary(plan, target, capacity) {
   const resultPanel = byId("plan-results");
-
-  if (!state.planCustomers.length) {
-    resultPanel.hidden = true;
-    state.plannedCustomers = [];
-    if (!state.planLoading) {
-      byId("plan-data-status").textContent = "No ranked customer probabilities are available for this campaign.";
-    }
-    if (notify) showToast("Select a campaign with ranked customers before calculating.");
-    return false;
-  }
-
-  if (!targetRaw || !capacityRaw || !Number.isInteger(target) || target < 1 || !Number.isInteger(capacity) || capacity < 1) {
-    resultPanel.hidden = true;
-    state.plannedCustomers = [];
-    byId("plan-data-status").textContent =
-      "Enter whole numbers greater than zero for both the subscription target and calling capacity.";
-    if (notify) showToast("Check the target and capacity values. Both must be whole numbers above zero.");
-    return false;
-  }
-
-  const plan = computeContactPlan(state.planCustomers, target, capacity);
-
   byId("plan-result-title").textContent = `Target: ${formatNumber(target)} expected subscriptions`;
   byId("plan-feasibility").textContent = plan.requiredContacts === null
     ? "Target exceeds campaign potential"
@@ -242,28 +216,149 @@ export function calculatePlan({ notify = false } = {}) {
       : `The team has capacity for ${formatNumber(capacity)} contacts, but approximately ${formatNumber(plan.requiredContacts)} are needed. The estimated shortfall is ${formatNumber(plan.requiredContacts - capacity)} contacts.`;
 
   byId("capacity-expected-subs").textContent = formatNumber(plan.atCapacity, 2);
-  byId("plan-data-status").textContent =
-    `Calculated using ${formatNumber(state.planCustomers.length)} customers. ${formatNumber(plan.availableRows)} customers fit within the stated capacity.`;
   resultPanel.hidden = false;
-
-  state.plannedCustomers = plan.plannedCustomers;
-  state.shortlistSource = plan.plannedCustomers.length ? "plan" : null;
-  state.employeeAssignments = [];
-
   renderScenarios(state.planCustomers);
-  renderShortlist(state.plannedCustomers);
+}
 
-  byId("distribution-results").hidden = true;
-  byId("distribution-empty-callout").hidden = state.plannedCustomers.length > 0;
-  byId("distribution-status").textContent =
-    `${formatNumber(state.plannedCustomers.length)} customers are in the current planned shortlist. You can now distribute them across employees.`;
+function readPlanInputs({ notify = false } = {}) {
+  const targetRaw = byId("subscription-target").value.trim();
+  const capacityRaw = byId("calling-capacity").value.trim();
+  const target = Number(targetRaw);
+  const capacity = Number(capacityRaw);
 
-  if (notify) {
-    button.classList.add("is-complete");
-    button.querySelector("span:first-child").textContent = "Plan calculated";
-    showToast(`Contact plan calculated — ${formatNumber(state.plannedCustomers.length)} customers shortlisted.`);
+  if (!state.planCustomers.length) {
+    byId("plan-results").hidden = true;
+    if (!state.planLoading) {
+      byId("plan-data-status").textContent = "No ranked customer probabilities are available for this campaign.";
+    }
+    if (notify) showToast("Select a campaign with ranked customers before calculating.");
+    return null;
+  }
+
+  if (!targetRaw || !capacityRaw || !Number.isInteger(target) || target < 1 || !Number.isInteger(capacity) || capacity < 1) {
+    byId("plan-results").hidden = true;
+    byId("plan-data-status").textContent =
+      "Enter whole numbers greater than zero for both the subscription target and calling capacity.";
+    if (notify) showToast("Check the target and capacity values. Both must be whole numbers above zero.");
+    return null;
+  }
+
+  return { target, capacity };
+}
+
+function previewPlanInputs() {
+  const parsed = readPlanInputs({ notify: false });
+  if (!parsed) return false;
+
+  const { target, capacity } = parsed;
+  const plan = computeContactPlan(state.planCustomers, target, capacity);
+  renderPlanSummary(plan, target, capacity);
+
+  if (state.plannedCustomers.length) {
+    renderShortlist(state.plannedCustomers);
+    byId("plan-data-status").textContent =
+      `Previewing target (${formatNumber(plan.plannedCustomers.length)} customers). Saved shortlist currently holds ${formatNumber(state.plannedCustomers.length)} customers — click Calculate contact plan to save changes.`;
+  } else {
+    renderShortlist([]);
+    renderTableMessage(byId("plan-shortlist-body"), 4, "Click Calculate contact plan to save this shortlist.");
+    byId("plan-shortlist-count").textContent = "0 saved";
+    byId("plan-shortlist-note").textContent =
+      `Estimated shortlist size is ${formatNumber(plan.plannedCustomers.length)} customers. Click Calculate contact plan to save.`;
+    byId("plan-data-status").textContent =
+      `Estimated ${formatNumber(plan.availableRows)} customers fit within capacity. Click Calculate contact plan to save.`;
   }
   return true;
+}
+
+export async function calculatePlan({ notify = false } = {}) {
+  const campaign = getActiveCampaign();
+  if (!campaign) {
+    if (notify) showToast("Select a campaign with ranked customers before calculating.");
+    return false;
+  }
+
+  const parsed = readPlanInputs({ notify });
+  if (!parsed) return false;
+
+  const { target, capacity } = parsed;
+  const button = byId("calculate-plan");
+  const plan = computeContactPlan(state.planCustomers, target, capacity);
+  renderPlanSummary(plan, target, capacity);
+
+  button.disabled = true;
+  button.querySelector("span:first-child").textContent = "Saving plan…";
+
+  try {
+    const workspace = await api.savePlan(campaign.id, {
+      target_subscriptions: target,
+      calling_capacity: capacity,
+      shortlist_source: "plan",
+      record_ids: plan.plannedCustomers.map((c) => c.record_id)
+    });
+    applyWorkspaceData(campaign.id, workspace);
+
+    renderShortlist(state.plannedCustomers);
+    byId("plan-data-status").textContent =
+      `Saved shortlist of ${formatNumber(state.plannedCustomers.length)} customers from ${formatNumber(state.planCustomers.length)} ranked records.`;
+
+    byId("distribution-results").hidden = true;
+    byId("distribution-empty-callout").hidden = state.plannedCustomers.length > 0;
+    byId("distribution-status").textContent =
+      `${formatNumber(state.plannedCustomers.length)} customers are in the saved shortlist. You can now distribute them across employees.`;
+
+    button.classList.add("is-complete");
+    button.querySelector("span:first-child").textContent = "Plan saved";
+    if (notify) {
+      showToast(`Contact plan saved — ${formatNumber(state.plannedCustomers.length)} customers shortlisted.`);
+    }
+    return true;
+  } catch (error) {
+    resetPlanButton();
+    byId("plan-data-status").textContent = `Could not save contact plan: ${error.message}`;
+    if (notify) showToast(`Could not save contact plan: ${error.message}`);
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderSavedPlanState() {
+  const savedTarget = state.campaignPlan?.target_subscriptions;
+  const savedCapacity = state.campaignPlan?.calling_capacity;
+  byId("subscription-target").value = String(savedTarget || 10);
+  byId("calling-capacity").value = String(savedCapacity || 100);
+
+  const parsed = readPlanInputs({ notify: false });
+  if (!parsed) return;
+
+  const plan = computeContactPlan(state.planCustomers, parsed.target, parsed.capacity);
+  renderPlanSummary(plan, parsed.target, parsed.capacity);
+
+  if (state.plannedCustomers.length) {
+    renderShortlist(state.plannedCustomers);
+    if (state.shortlistSource === "manual") {
+      resetPlanButton();
+      byId("plan-shortlist-note").textContent =
+        `Showing saved manual shortlist (${formatNumber(state.plannedCustomers.length)} customers). Previewing top ${formatNumber(SHORTLIST_PREVIEW_LIMIT)}.`;
+      byId("plan-data-status").textContent =
+        `Loaded manual shortlist of ${formatNumber(state.plannedCustomers.length)} customers. Click Calculate contact plan to replace with a ranked plan.`;
+    } else {
+      const btn = byId("calculate-plan");
+      btn.classList.add("is-complete");
+      btn.querySelector("span:first-child").textContent = "Plan saved";
+      byId("plan-data-status").textContent =
+        `Loaded saved contact plan: ${formatNumber(state.plannedCustomers.length)} shortlisted customers from ${formatNumber(state.planCustomers.length)} total.`;
+    }
+  } else {
+    resetPlanButton();
+    renderShortlist([]);
+    renderTableMessage(byId("plan-shortlist-body"), 4, "No shortlist saved yet. Click Calculate contact plan to save.");
+    byId("plan-shortlist-count").textContent = "0 saved";
+    byId("plan-shortlist-note").textContent =
+      `Estimated shortlist size is ${formatNumber(plan.plannedCustomers.length)} customers. Click Calculate contact plan to save.`;
+    byId("plan-data-status").textContent =
+      `${formatNumber(state.planCustomers.length)} ranked customers ready. Click Calculate contact plan to save a shortlist.`;
+  }
 }
 
 export async function loadPlanData() {
@@ -285,8 +380,7 @@ export async function loadPlanData() {
   byId("plan-campaign-label").textContent = campaignDisplayName(campaign);
 
   if (state.planCampaignId === campaign.id && state.planCustomers.length) {
-    status.textContent = `${formatNumber(state.planCustomers.length)} ranked customer probabilities are ready.`;
-    calculatePlan();
+    renderSavedPlanState();
     return;
   }
 
@@ -296,9 +390,8 @@ export async function loadPlanData() {
 
   try {
     await loadAllCampaignCustomers(campaign.id);
-    status.textContent =
-      `${formatNumber(state.planCustomers.length)} ranked customers loaded. Planning uses the complete campaign, not just the current Customers page.`;
-    calculatePlan();
+    if (String(getActiveCampaign()?.id) !== String(campaign.id)) return;
+    renderSavedPlanState();
   } catch (error) {
     state.planCustomers = [];
     state.planCampaignId = null;
@@ -310,11 +403,13 @@ export async function loadPlanData() {
 }
 
 export function initPlanner() {
-  byId("calculate-plan").addEventListener("click", () => calculatePlan({ notify: true }));
+  byId("calculate-plan").addEventListener("click", () => {
+    calculatePlan({ notify: true });
+  });
   ["subscription-target", "calling-capacity"].forEach((id) => {
     byId(id).addEventListener("input", () => {
       resetPlanButton();
-      calculatePlan();
+      previewPlanInputs();
     });
   });
 }

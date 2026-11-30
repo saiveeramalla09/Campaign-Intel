@@ -1,4 +1,4 @@
-import { api } from "./api.js";
+import { api } from "./api.js?v=14";
 
 /**
  * Shared frontend state for CampaignIntel.
@@ -19,8 +19,11 @@ export const state = {
   planCustomers: [],
   planCampaignId: null,
   planLoading: false,
+  workspaceCampaignId: null,
+  campaignPlan: null,
   plannedCustomers: [],
   shortlistSource: null,
+  employees: [],
   employeeAssignments: [],
   selectedCustomers: new Map()
 };
@@ -42,10 +45,52 @@ export function resetDerivedCampaignData() {
   state.customerPage = 0;
   state.planCampaignId = null;
   state.planCustomers = [];
+  state.workspaceCampaignId = null;
+  state.campaignPlan = null;
   state.plannedCustomers = [];
   state.shortlistSource = null;
+  state.employees = [];
   state.employeeAssignments = [];
   state.selectedCustomers.clear();
+}
+
+export function applyWorkspaceData(campaignId, workspace) {
+  const data = workspace || {};
+  state.workspaceCampaignId = campaignId;
+  state.campaignPlan = data.plan || null;
+  state.plannedCustomers = Array.isArray(data.shortlist_customers) ? data.shortlist_customers : [];
+  state.shortlistSource = data.plan?.shortlist_source || (state.plannedCustomers.length ? "plan" : null);
+  state.employees = Array.isArray(data.employees) ? data.employees : [];
+  state.employeeAssignments = Array.isArray(data.assignments)
+    ? data.assignments.map((item) => ({
+        employee_id: item.employee_id,
+        name: item.name,
+        display_order: item.display_order,
+        customers: Array.isArray(item.customers) ? item.customers : [],
+        counts: item.counts || { P1: 0, P2: 0, P3: 0, P4: 0 },
+        expectedSubscriptions: Number(item.expected_subscriptions) || 0
+      }))
+    : [];
+
+  state.selectedCustomers.clear();
+  if (state.shortlistSource === "manual") {
+    state.plannedCustomers.forEach((customer) => {
+      const key = customer.record_id || `rank-${customer.rank}`;
+      state.selectedCustomers.set(key, customer);
+    });
+  }
+}
+
+export async function loadCampaignWorkspace(campaignId, { force = false } = {}) {
+  if (!campaignId) return null;
+  if (!force && String(state.workspaceCampaignId) === String(campaignId)) {
+    return null;
+  }
+  const workspace = await api.workspace(campaignId);
+  if (String(state.selectedCampaignId) === String(campaignId)) {
+    applyWorkspaceData(campaignId, workspace);
+  }
+  return workspace;
 }
 
 /**

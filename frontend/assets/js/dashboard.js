@@ -3,8 +3,8 @@ import {
   getActiveCampaign,
   loadAllCampaignCustomers,
   resetDerivedCampaignData
-} from "./state.js";
-import { selectCampaign } from "./campaigns.js";
+} from "./state.js?v=14";
+import { selectCampaign } from "./campaigns.js?v=14";
 import {
   byId,
   showToast,
@@ -13,7 +13,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js";
+} from "./ui.js?v=14";
 
 const PRIORITY_DEFINITIONS = [
   { band: "P1", label: "Top 10% highest propensity" },
@@ -212,10 +212,10 @@ function renderRecentCampaigns() {
     button.className = "table-action";
     button.textContent = isActive ? "Active" : "Set active";
     button.disabled = isActive;
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       selectCampaign(campaign);
       resetDerivedCampaignData();
-      onCampaignSelectCallback(campaign);
+      await onCampaignSelectCallback(campaign);
       loadDashboard();
       showToast(`Working campaign set to ${campaignDisplayName(campaign)}.`);
     });

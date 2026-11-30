@@ -27,7 +27,7 @@ A basic ML app only outputs `yes`/`no` or raw probabilities. CampaignIntel adds 
 - **Plan (`#plan-view`)**: Goal-based contact volume calculation, feasibility check against calling capacity, dynamic `25%` / `50%` / `75%` / `100%` scenario comparison, and top-ranked shortlist preview.
 - **Customers (`#customers-view`)**: Server-paginated customer ranking table (`50` per page), page-level search, priority/probability filters, sorting, accurate filtered pagination footer, and manual shortlist selection.
 - **Distribution (`#distribution-view`)**: Employee roster management (add, rename, remove, duplicate/empty validation), round-robin customer allocation, workload comparison, compact employee worklist viewer (`First 5` / `View all` dropdowns), and individual + complete CSV export.
-- **Review (`#review-view`)**: Active campaign completion summary (including in-memory shortlist and allocation state), saved campaign history, held-out ML metrics from `GET /model-info`, input feature list, and model limitations.
+- **Review (`#review-view`)**: Active campaign analytics dashboard (cumulative lift/planning curve, priority distribution, probability histogram, employee workload distribution, saved shortlist and allocation summary), saved campaign history, held-out ML metrics from `GET /model-info`, input feature list, and model limitations.
 
 ## 4. Technology Stack
 
@@ -41,11 +41,11 @@ A basic ML app only outputs `yes`/`no` or raw probabilities. CampaignIntel adds 
 
 ## 5. System Architecture
 
-CampaignIntel separates persisted scoring/history from browser-side planning and distribution:
+CampaignIntel persists both ML predictions and operational workspace state in MySQL:
 
-- **Frontend (`frontend/`)** communicates with **FastAPI (`backend/app/main.py`)** over HTTP/JSON (`http://127.0.0.1:8000`).
-- **FastAPI** validates CSVs, runs inference with the serialized **Calibrated Random Forest** pipeline (`backend/app/artifacts/model_pipeline.joblib`), and reads/writes campaign and customer records in **MySQL** via `backend/app/database.py`.
-- **Planning, manual shortlist customization, and round-robin employee distribution** run in browser memory (`frontend/assets/js/state.js`) and export CSVs client-side; they are not persisted to MySQL.
+- **Frontend (`frontend/`)** communicates with **FastAPI (`backend/app/main.py`)** over HTTP/JSON (`http://127.0.0.1:8000`) and restores the active campaign's saved plan, complete shortlist, employee roster, and customer assignments on startup and campaign switching (`GET /campaigns/{id}/workspace`).
+- **FastAPI** validates CSVs, runs inference with the serialized **Calibrated Random Forest** pipeline (`backend/app/artifacts/model_pipeline.joblib`), computes deterministic round-robin allocations, and reads/writes all campaign, planning, employee, and assignment records in **MySQL** via `backend/app/database.py`.
+- **Employee CSV worklists** are generated client-side on demand (`frontend/assets/js/distribution.js`) directly from the persisted assignments without duplicating CSV blobs in MySQL.
 
 ## 6. Actual Project Directory Structure
 
@@ -74,7 +74,7 @@ CampaignIntel separates persisted scoring/history from browser-side planning and
 │   │       ├── model_metadata.json    # Feature list, hyperparameters, held-out test metrics
 │   │       └── training_profile.json  # Known training categories for unseen-value warnings
 │   └── tests/
-│       └── test_api.py                # 37 automated API + MySQL integration tests (A1–E11)
+│       └── test_api.py                # 47 automated API + MySQL integration tests (A1–F10)
 ├── docs/
 │   └── PROJECT_HANDOFF.md             # Comprehensive team handover and viva guide
 └── frontend/
@@ -166,7 +166,24 @@ Defined via SQLAlchemy Core in [backend/app/database.py](backend/app/database.py
   - `true_outcome` (`VARCHAR(20)`)
   - Index `ix_customers_rank(campaign_id, rank)`
 
-**Transactions**: `save_campaign()` inserts the `campaigns` row and all `customers` rows inside `with engine.begin():` — if any step fails, the entire upload rolls back. `delete_campaign()` deletes `customers` for that `campaign_id` before deleting the `campaigns` row in one transaction.
+- **`campaign_plans`** (1-to-0/1 per campaign — saves planning goals and shortlist mode):
+  - `campaign_id` (`INT`, Primary Key, Foreign Key → `campaigns.id`)
+  - `target_subscriptions` (`INT`, nullable), `calling_capacity` (`INT`, nullable)
+  - `planned_count` (`INT`, `NOT NULL`), `shortlist_source` (`VARCHAR(20)`, `"plan"` or `"manual"`), `updated_at` (`DATETIME`)
+- **`campaign_shortlist`** (complete selected shortlist per campaign in rank/selection order):
+  - Composite Primary Key `(campaign_id, record_id)`
+  - Composite Foreign Key `fk_shortlist_customer` `(campaign_id, record_id)` → `customers(campaign_id, record_id)`
+  - `shortlist_order` (`INT`, `NOT NULL`), indexed on `(campaign_id, shortlist_order)`
+- **`campaign_employees`** (saved team roster per campaign with stable database IDs):
+  - `id` (`INT`, Primary Key, `AUTO_INCREMENT`), `campaign_id` (`INT`, Foreign Key → `campaigns.id`)
+  - `name` (`VARCHAR(120)`, `NOT NULL`), `display_order` (`INT`, `NOT NULL`), `created_at` (`DATETIME`)
+  - Unique constraints on `(campaign_id, name)` and `(campaign_id, id)`
+- **`customer_assignments`** (round-robin customer-to-employee assignments):
+  - Composite Primary Key `(campaign_id, record_id)` (prevents duplicate customer assignments within a campaign)
+  - `employee_id` (`INT`, `NOT NULL`), `assigned_order` (`INT`, `NOT NULL`), `assigned_at` (`DATETIME`)
+  - Composite Foreign Keys `fk_assignment_customer` `(campaign_id, record_id)` → `customers(campaign_id, record_id)` and `fk_assignment_employee` `(campaign_id, employee_id)` → `campaign_employees(campaign_id, id)` (prevents cross-campaign employee assignments)
+
+**Transactions**: `save_campaign()`, `save_campaign_plan()`, `delete_campaign_employee()`, `allocate_campaign_assignments()`, and `delete_campaign()` run inside `with engine.begin():` so multi-table writes commit or roll back atomically. Updating a plan/shortlist clears stale `customer_assignments` without deleting saved employees; deleting an employee removes only their assignments while preserving the campaign shortlist; deleting a campaign clears all six tables safely in child-to-parent order.
 
 ## 12. Backend API Endpoints
 
@@ -179,7 +196,14 @@ Defined via SQLAlchemy Core in [backend/app/database.py](backend/app/database.py
 | `GET` | `/campaigns` | List all saved campaigns (newest first) |
 | `GET` | `/campaigns/{campaign_id}` | Get metadata for a single campaign (`404` if missing) |
 | `GET` | `/campaigns/{campaign_id}/customers` | Paginated ranked customers (`limit` `1–1000`, `offset >= 0`) |
-| `DELETE` | `/campaigns/{campaign_id}` | Delete a campaign and its customer rows (`404` if missing) |
+| `GET` | `/campaigns/{campaign_id}/workspace` | Get saved plan, complete shortlist, employee roster, and customer assignments |
+| `PUT` | `/campaigns/{campaign_id}/plan` | Persist plan inputs and full shortlist (`record_ids`), clearing stale assignments |
+| `GET` | `/campaigns/{campaign_id}/employees` | List saved employees for a campaign in display order |
+| `POST` | `/campaigns/{campaign_id}/employees` | Add a campaign employee (`201`, rejects duplicate/empty names) |
+| `PUT` | `/campaigns/{campaign_id}/employees/{employee_id}` | Rename an employee while keeping their ID and assignments |
+| `DELETE` | `/campaigns/{campaign_id}/employees/{employee_id}` | Remove an employee and clear only their assignments (`campaign_shortlist` stays intact) |
+| `POST` | `/campaigns/{campaign_id}/distribution/allocate` | Execute deterministic round-robin assignment and save to MySQL |
+| `DELETE` | `/campaigns/{campaign_id}` | Delete a campaign and all associated workspace and customer rows (`404` if missing) |
 
 ## 13. Installation and Environment Setup
 
@@ -206,7 +230,7 @@ TEST_DATABASE_URL=mysql+pymysql://campaignintel_user:your_password@127.0.0.1:330
    CREATE DATABASE IF NOT EXISTS campaignintel CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    CREATE DATABASE IF NOT EXISTS campaignintel_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
-3. Tables (`campaigns` and `customers`) are created automatically by SQLAlchemy `metadata.create_all(engine)` on backend startup.
+3. Tables (`campaigns`, `customers`, `campaign_plans`, `campaign_shortlist`, `campaign_employees`, `customer_assignments`) are created automatically by SQLAlchemy `metadata.create_all(engine)` on backend startup.
 
 ## 15. How to Run Frontend and Backend
 
@@ -225,7 +249,7 @@ Open `http://127.0.0.1:5500/index.html` in your browser (API docs at `http://127
 
 ## 16. How to Run Automated Tests
 
-**Backend API & MySQL integration suite** (`37` tests `A1`–`E11` against isolated `campaignintel_test`):
+**Backend API & MySQL integration suite** (`47` tests `A1`–`F10` against isolated `campaignintel_test`):
 ```bash
 backend/.venv/bin/python backend/tests/test_api.py
 ```
@@ -247,14 +271,12 @@ for f in frontend/assets/js/*.js; do node --check "$f" || exit 1; done
 
 ## 18. Current Limitations
 
-- **Frontend-only planning & distribution**: Contact plans, manual shortlists, and employee round-robin allocations are held in browser memory only and reset on page refresh; they are not saved in MySQL.
 - **No actual outcome tracking**: The backend does not record whether a customer answered a call or subscribed after outreach, so live conversion vs. predicted comparisons are not available.
 - **Page-scoped customer search/filtering**: On the Customers page, search, priority/probability filters, and sorting apply to the currently loaded `50`-record page.
 - **Single-user local setup**: No authentication or role-based access control is implemented.
 
 ## 19. Future Improvements
 
-- Persist planned shortlists and employee worklist assignments in MySQL.
 - Record actual call outcomes (`answered`, `subscribed`, `declined`) to compare predicted vs. actual campaign performance.
 - Add server-side search, filtering, and sorting across all campaign customers.
 - Add per-customer feature explanation cards using the 14 stored model inputs.

@@ -310,4 +310,163 @@ assert client.get(f"/campaigns/{campaign_id}").status_code == 404
 assert count("SELECT COUNT(*) FROM customers WHERE campaign_id = :id", id=campaign_id) == 0
 print("PASS E11: delete removes the campaign and all its customers")
 
+# ---------------------------------------------------------------------
+# F. Campaign planning, shortlist, employees & customer assignment persistence
+# ---------------------------------------------------------------------
+from sqlalchemy.exc import IntegrityError
+
+# Build a 25-row campaign so >10 shortlist persistence is thoroughly tested
+csv_25 = HEADER + "\n" + "\n".join([ROW for _ in range(25)])
+persist_campaign = upload(csv_25, filename="persist_25.csv", top_n=15, campaign_name="Persist 25").json()
+pid = persist_campaign["campaign_id"]
+ranked_25 = client.get(f"/campaigns/{pid}/customers", params={"limit": 50}).json()["customers"]
+assert len(ranked_25) == 25
+
+# F1: Legacy / fresh campaign workspace defaults cleanly to empty plan, shortlist, 0 employees
+ws0 = client.get(f"/campaigns/{pid}/workspace")
+assert ws0.status_code == 200
+assert ws0.json() == {"plan": None, "shortlist_customers": [], "employees": [], "assignments": []}
+assert client.get("/campaigns/999999/workspace").status_code == 404
+print("PASS F1: fresh/legacy campaign workspace returns empty state with 0 employees")
+
+# F2: Saving a ranked plan (>10 customers) persists plan parameters and exact full shortlist
+shortlist_14 = [row["record_id"] for row in ranked_25[:14]]
+saved_plan_ws = client.put(
+    f"/campaigns/{pid}/plan",
+    json={
+        "target_subscriptions": 5,
+        "calling_capacity": 14,
+        "shortlist_source": "plan",
+        "record_ids": shortlist_14,
+    },
+)
+assert saved_plan_ws.status_code == 200, saved_plan_ws.text
+plan_body = saved_plan_ws.json()
+assert plan_body["plan"]["target_subscriptions"] == 5
+assert plan_body["plan"]["calling_capacity"] == 14
+assert plan_body["plan"]["planned_count"] == 14
+assert plan_body["plan"]["shortlist_source"] == "plan"
+assert [c["record_id"] for c in plan_body["shortlist_customers"]] == shortlist_14
+print("PASS F2: saving a contact plan persists all 14 shortlisted customers in order")
+
+# F3: Transaction rollback check — saving a plan with a non-existent record_id leaves prior plan untouched
+bad_plan_res = client.put(
+    f"/campaigns/{pid}/plan",
+    json={
+        "target_subscriptions": 9,
+        "calling_capacity": 20,
+        "shortlist_source": "plan",
+        "record_ids": [shortlist_14[0], "row-999999"],
+    },
+)
+assert bad_plan_res.status_code == 400
+ws_after_bad = client.get(f"/campaigns/{pid}/workspace").json()
+assert ws_after_bad["plan"]["planned_count"] == 14
+assert [c["record_id"] for c in ws_after_bad["shortlist_customers"]] == shortlist_14
+print("PASS F3: invalid customer record_id rejects cleanly and rolls back transaction")
+
+# F4: Employees get stable DB IDs, support rename, and reject duplicates (case-insensitive)
+emp_a = client.post(f"/campaigns/{pid}/employees", json={"name": "Priya"}).json()
+emp_b = client.post(f"/campaigns/{pid}/employees", json={"name": "Rohan"}).json()
+emp_c = client.post(f"/campaigns/{pid}/employees", json={"name": "Ananya"}).json()
+assert emp_a["id"] < emp_b["id"] < emp_c["id"]
+assert client.post(f"/campaigns/{pid}/employees", json={"name": "priya"}).status_code == 409
+assert client.post(f"/campaigns/{pid}/employees", json={"name": "   "}).status_code == 400
+renamed = client.put(f"/campaigns/{pid}/employees/{emp_b['id']}", json={"name": "Rohan K."})
+assert renamed.status_code == 200
+assert [e["id"] for e in renamed.json()["employees"]] == [emp_a["id"], emp_b["id"], emp_c["id"]]
+assert renamed.json()["employees"][1]["name"] == "Rohan K."
+print("PASS F4: employees keep stable DB IDs, support rename, and enforce unique names")
+
+# F5: Round-robin distribution persists deterministic assignments with zero duplicates
+alloc_res = client.post(f"/campaigns/{pid}/distribution/allocate")
+assert alloc_res.status_code == 200, alloc_res.text
+alloc_ws = alloc_res.json()
+assigned_groups = alloc_ws["assignments"]
+assert [len(g["customers"]) for g in assigned_groups] == [5, 5, 4]  # 14 split across 3 round-robin
+assigned_ids = [c["record_id"] for g in assigned_groups for c in g["customers"]]
+assert sorted(assigned_ids) == sorted(shortlist_14)
+assert len(set(assigned_ids)) == 14
+assert count("SELECT COUNT(*) FROM customer_assignments WHERE campaign_id = :id", id=pid) == 14
+# Simulate full reload by re-fetching workspace
+reloaded_ws = client.get(f"/campaigns/{pid}/workspace").json()
+assert reloaded_ws["assignments"] == assigned_groups
+print("PASS F5: round-robin allocation persists 14 assignments (5/5/4) with no duplicates across reload")
+
+# F6: Database integrity — reject duplicate customer assignment AND cross-campaign employee FK violation
+other_camp_id = no_outcome["campaign_id"]
+try:
+    with database.engine.begin() as connection:
+        connection.execute(
+            database.customer_assignments.insert().values(
+                campaign_id=pid,
+                record_id=shortlist_14[0],
+                employee_id=emp_b["id"],
+                assigned_order=99,
+            )
+        )
+    raise AssertionError("Duplicate assignment PK (campaign_id, record_id) should fail")
+except IntegrityError:
+    pass
+
+emp_other = client.post(f"/campaigns/{other_camp_id}/employees", json={"name": "Other Emp"}).json()
+try:
+    with database.engine.begin() as connection:
+        connection.execute(
+            database.customer_assignments.insert().values(
+                campaign_id=other_camp_id,
+                record_id="row-000001",
+                employee_id=emp_a["id"],   # belongs to pid, NOT other_camp_id!
+                assigned_order=1,
+            )
+        )
+    raise AssertionError("Cross-campaign composite FK (campaign_id, employee_id) should fail")
+except IntegrityError:
+    pass
+print("PASS F6: composite PK and composite FK enforce single assignment & same-campaign employee ownership")
+
+# F7: Deleting an employee deletes only their assignments and preserves the campaign shortlist
+del_emp = client.delete(f"/campaigns/{pid}/employees/{emp_b['id']}")
+assert del_emp.status_code == 200
+after_del = del_emp.json()["workspace"]
+assert len(after_del["shortlist_customers"]) == 14
+assert [e["name"] for e in after_del["employees"]] == ["Priya", "Ananya"]
+assert count("SELECT COUNT(*) FROM customer_assignments WHERE campaign_id = :id", id=pid) == 9
+assert client.delete(f"/campaigns/{pid}/employees/{emp_b['id']}").status_code == 404
+print("PASS F7: deleting an employee removes their assignments while preserving the 14-customer shortlist")
+
+# F8: Updating shortlist via manual Customers selection clears stale assignments but preserves employees
+manual_ids = [ranked_25[2]["record_id"], ranked_25[7]["record_id"], ranked_25[19]["record_id"]]
+manual_ws = client.put(
+    f"/campaigns/{pid}/plan",
+    json={
+        "target_subscriptions": 5,
+        "calling_capacity": 14,
+        "shortlist_source": "manual",
+        "record_ids": manual_ids,
+    },
+).json()
+assert manual_ws["plan"]["shortlist_source"] == "manual"
+assert [c["record_id"] for c in manual_ws["shortlist_customers"]] == manual_ids
+assert manual_ws["assignments"] == []
+assert [e["name"] for e in manual_ws["employees"]] == ["Priya", "Ananya"]
+assert client.post(f"/campaigns/{pid}/distribution/allocate").status_code == 200
+print("PASS F8: manual shortlist persists exact selected customers, clears stale assignments, keeps team roster")
+
+# F9: Deleting the campaign cleanly removes rows across all 6 tables without FK errors
+assert client.delete(f"/campaigns/{pid}").json() == {"deleted": pid}
+assert count("SELECT COUNT(*) FROM customer_assignments WHERE campaign_id = :id", id=pid) == 0
+assert count("SELECT COUNT(*) FROM campaign_shortlist WHERE campaign_id = :id", id=pid) == 0
+assert count("SELECT COUNT(*) FROM campaign_employees WHERE campaign_id = :id", id=pid) == 0
+assert count("SELECT COUNT(*) FROM campaign_plans WHERE campaign_id = :id", id=pid) == 0
+assert count("SELECT COUNT(*) FROM customers WHERE campaign_id = :id", id=pid) == 0
+assert count("SELECT COUNT(*) FROM campaigns WHERE id = :id", id=pid) == 0
+print("PASS F9: deleting a persisted campaign cleans up all 6 MySQL tables safely")
+
+# F10: Cannot allocate without employees or without shortlist
+assert client.post(f"/campaigns/{other_camp_id}/distribution/allocate").status_code == 400
+client.delete(f"/campaigns/{other_camp_id}/employees/{emp_other['id']}")
+assert client.post(f"/campaigns/{other_camp_id}/distribution/allocate").status_code == 400
+print("PASS F10: allocate rejects campaigns missing employees or a shortlist (400)")
+
 print("\nALL TESTS PASSED")
