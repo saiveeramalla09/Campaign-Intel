@@ -1,5 +1,5 @@
-import { api } from "./api.js?v=14";
-import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js?v=14";
+import { api } from "./api.js?v=20";
+import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js?v=20";
 import {
   byId,
   showToast,
@@ -8,7 +8,7 @@ import {
   formatNumber,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=14";
+} from "./ui.js?v=20";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 let onCampaignSelectCallback = () => {};
@@ -24,92 +24,81 @@ export function renderSelectedCampaignSummary(campaign) {
   byId("campaign-empty-note").hidden = Boolean(campaign);
 }
 
-export function selectCampaign(campaign) {
-  if (!campaign) return;
-  const switcher = byId("campaign-switcher");
-  switcher.value = String(campaign.id);
-  setSelectedCampaignId(campaign.id);
-  renderSelectedCampaignSummary(campaign);
-  renderSavedCampaigns();
+function closeCampaignMenu() {
+  const trigger = byId("campaign-switcher");
+  const menu = byId("campaign-switcher-menu");
+  if (trigger) trigger.setAttribute("aria-expanded", "false");
+  if (menu) menu.hidden = true;
 }
 
-export function renderSavedCampaigns() {
-  const body = byId("saved-campaigns-body");
-  if (!state.campaigns.length) {
-    renderTableMessage(body, 6, "No saved campaigns yet. Upload a CSV above to create one.");
-    return;
-  }
+function renderCampaignDropdownMenu() {
+  const menu = byId("campaign-switcher-menu");
+  if (!menu) return;
 
-  const rows = state.campaigns.map((campaign) => {
-    const row = document.createElement("tr");
-
-    const idCell = document.createElement("td");
-    idCell.className = "col-num";
-    const idBadge = document.createElement("span");
-    idBadge.className = "context-badge";
-    idBadge.textContent = `#${campaign.id}`;
-    idCell.append(idBadge);
-    row.append(idCell);
-
-    const cells = [
-      { text: campaignDisplayName(campaign) },
-      { text: formatDate(campaign.uploaded_at) },
-      { text: formatNumber(campaign.total_customers), className: "col-num" },
-      { text: campaign.model_version || "—" }
-    ];
-
-    cells.forEach(({ text, className }) => {
-      const cell = document.createElement("td");
-      if (className) cell.className = className;
-      cell.textContent = text;
-      row.append(cell);
-    });
-
-    const actionCell = document.createElement("td");
-    actionCell.className = "col-action";
+  const items = state.campaigns.map((campaign) => {
     const isActive = String(campaign.id) === String(state.selectedCampaignId);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "table-action";
-    button.textContent = isActive ? "Active" : "Set active";
-    button.disabled = isActive;
-    button.addEventListener("click", () => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.role = "option";
+    option.className = isActive ? "campaign-option is-active" : "campaign-option";
+    option.setAttribute("aria-selected", String(isActive));
+
+    const label = document.createElement("span");
+    label.textContent = campaignDisplayName(campaign);
+    option.append(label);
+
+    if (isActive) {
+      const check = document.createElement("span");
+      check.className = "campaign-option-check";
+      check.setAttribute("aria-hidden", "true");
+      check.textContent = "✓";
+      option.append(check);
+    }
+
+    option.addEventListener("click", async () => {
+      closeCampaignMenu();
+      if (String(campaign.id) === String(state.selectedCampaignId)) return;
       selectCampaign(campaign);
       resetDerivedCampaignData();
-      onCampaignSelectCallback(campaign);
+      await onCampaignSelectCallback(campaign);
       showToast(`Working campaign set to ${campaignDisplayName(campaign)}.`);
     });
 
-    actionCell.append(button);
-    row.append(actionCell);
-    return row;
+    return option;
   });
 
-  body.replaceChildren(...rows);
+  menu.replaceChildren(...items);
+}
+
+export function selectCampaign(campaign) {
+  if (!campaign) return;
+  const nameEl = byId("campaign-switcher-name");
+  if (nameEl) nameEl.textContent = campaignDisplayName(campaign);
+  setSelectedCampaignId(campaign.id);
+  renderCampaignDropdownMenu();
+  renderSelectedCampaignSummary(campaign);
 }
 
 export async function loadCampaigns() {
   const switcher = byId("campaign-switcher");
+  const nameEl = byId("campaign-switcher-name");
+  const menu = byId("campaign-switcher-menu");
   const campaigns = await api.campaigns();
   state.campaigns = Array.isArray(campaigns) ? campaigns : [];
   const savedId = state.selectedCampaignId;
-  switcher.replaceChildren();
 
   if (!state.campaigns.length) {
-    switcher.add(new Option("No saved campaigns", ""));
+    if (nameEl) nameEl.textContent = "No saved campaigns";
+    if (menu) menu.replaceChildren();
     switcher.disabled = true;
+    closeCampaignMenu();
     setSelectedCampaignId("");
     renderSelectedCampaignSummary(null);
   } else {
-    state.campaigns.forEach((campaign) => {
-      switcher.add(new Option(`${campaignDisplayName(campaign)} · #${campaign.id}`, String(campaign.id)));
-    });
     const selected = state.campaigns.find((c) => String(c.id) === savedId) || state.campaigns[0];
-    selectCampaign(selected);
     switcher.disabled = false;
+    selectCampaign(selected);
   }
-
-  renderSavedCampaigns();
 }
 
 export async function loadSystemStatus() {
@@ -121,27 +110,24 @@ export async function loadSystemStatus() {
     setStatus("api-status", "Online", "good");
     setStatus("database-status", health.database || "Unknown", "good");
     setStatus("model-status", health.model_loaded ? "Loaded" : "Not loaded", health.model_loaded ? "good" : "bad");
+    connection.hidden = true;
     connection.classList.add("is-online");
     connection.classList.remove("is-offline");
-    byId("connection-label").textContent = "API online";
+    byId("connection-label").textContent = "Service online";
   } else {
     setStatus("api-status", "Unavailable", "bad");
     setStatus("database-status", "Unknown", "bad");
     setStatus("model-status", "Unknown", "bad");
+    connection.hidden = false;
     connection.classList.add("is-offline");
     connection.classList.remove("is-online");
-    byId("connection-label").textContent = "API offline";
+    byId("connection-label").textContent = "Service offline";
     byId("status-message").textContent = healthResult.reason.message;
   }
 
   if (modelResult.status === "fulfilled") {
     const model = modelResult.value;
-    byId("model-name").textContent = model.selected_model || "Model available";
-    byId("model-version").textContent = `Version ${model.model_version || "—"}`;
-    byId("model-status-detail").textContent = model.what_is_predicted || "Prediction metadata";
-  } else {
-    byId("model-name").textContent = "Metadata unavailable";
-    byId("model-version").textContent = "—";
+    byId("model-status-detail").textContent = `${model.selected_model || "Model"} (${model.model_version || "—"}) · ${model.what_is_predicted || "Prediction metadata"}`;
   }
 
   if (healthResult.status === "fulfilled" && modelResult.status === "fulfilled") {
@@ -310,12 +296,4 @@ export function initCampaigns({ onCampaignSelect } = {}) {
 
   setupFileDrop();
   byId("campaign-upload-form").addEventListener("submit", handleUploadSubmit);
-  byId("refresh-campaigns").addEventListener("click", async () => {
-    try {
-      await loadCampaigns();
-      showToast("Campaign list refreshed.");
-    } catch (error) {
-      showToast(error.message);
-    }
-  });
 }

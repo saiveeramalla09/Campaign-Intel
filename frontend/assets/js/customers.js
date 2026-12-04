@@ -1,11 +1,11 @@
-import { api } from "./api.js?v=14";
+import { api } from "./api.js?v=20";
 import {
   state,
   CUSTOMER_PAGE_SIZE,
   getActiveCampaign,
   loadAllCampaignCustomers,
   applyWorkspaceData
-} from "./state.js?v=14";
+} from "./state.js?v=20";
 import {
   byId,
   showToast,
@@ -13,7 +13,10 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=14";
+} from "./ui.js?v=20";
+
+let onNavigateCallback = () => {};
+let activeBulkRatio = null;
 
 function customerKey(customer) {
   return customer.record_id || `rank-${customer.rank}`;
@@ -92,11 +95,75 @@ function renderPriorityIntelligence(customers) {
   });
 }
 
+function renderBulkSelectDropdown(totalCount) {
+  const select = byId("customer-bulk-select");
+  if (!select) return;
+
+  const total = Number(totalCount) || 0;
+  if (!total) {
+    select.replaceChildren(new Option("Select range...", ""));
+    select.value = "";
+    select.disabled = true;
+    return;
+  }
+
+  const defaultLabel = activeBulkRatio === null && state.selectedCustomers.size > 0
+    ? `Selected (${formatNumber(state.selectedCustomers.size)})`
+    : "Select range...";
+
+  const ratios = [0.25, 0.5, 0.75, 1];
+  const options = [new Option(defaultLabel, "")];
+
+  ratios.forEach((ratio) => {
+    const targetCount = ratio === 1
+      ? total
+      : Math.min(total, Math.max(1, Math.round(total * ratio)));
+    const pct = Math.round(ratio * 100);
+    const label = ratio === 1
+      ? `All (${formatNumber(total)}) (${pct}%)`
+      : `Top ${formatNumber(targetCount)} (${pct}%)`;
+    options.push(new Option(label, String(ratio)));
+  });
+
+  select.replaceChildren(...options);
+  select.value = activeBulkRatio !== null ? String(activeBulkRatio) : "";
+  select.disabled = false;
+}
+
+async function handleBulkSelect(ratio) {
+  const campaign = getActiveCampaign();
+  const select = byId("customer-bulk-select");
+  if (!campaign || !select) return;
+
+  select.disabled = true;
+
+  try {
+    const allCustomers = await loadAllCampaignCustomers(campaign.id);
+    if (String(getActiveCampaign()?.id) !== String(campaign.id)) return;
+
+    const total = allCustomers.length;
+    const targetCount = ratio === 1
+      ? total
+      : Math.min(total, Math.max(1, Math.round(total * ratio)));
+
+    state.selectedCustomers.clear();
+    allCustomers.slice(0, targetCount).forEach((customer) => {
+      state.selectedCustomers.set(customerKey(customer), customer);
+    });
+
+    activeBulkRatio = ratio;
+    renderCustomerRows();
+  } catch (error) {
+    showToast(`Could not select customers: ${error.message}`);
+  } finally {
+    renderBulkSelectDropdown(state.customerTotal);
+  }
+}
+
 function getFilteredPageRows() {
   return filterAndSortCustomers(state.customerRows, {
     query: byId("customer-search").value,
     priority: byId("priority-filter").value,
-    probRange: byId("probability-filter").value,
     sortBy: byId("customer-sort").value
   });
 }
@@ -127,6 +194,8 @@ export function renderCustomerRows() {
         } else {
           state.selectedCustomers.delete(key);
         }
+        activeBulkRatio = null;
+        renderBulkSelectDropdown(state.customerTotal);
         renderSelectionSummary();
       });
       checkCell.append(checkbox);
@@ -159,8 +228,7 @@ export function renderCustomerRows() {
   const last = Math.min((state.customerPage + 1) * CUSTOMER_PAGE_SIZE, state.customerTotal);
   const hasActiveFilter =
     byId("customer-search").value.trim() !== "" ||
-    byId("priority-filter").value !== "all" ||
-    byId("probability-filter").value !== "all";
+    byId("priority-filter").value !== "all";
 
   byId("customer-total").textContent = formatNumber(state.customerTotal);
   byId("customer-showing").textContent = `${formatNumber(filtered.length)} / ${formatNumber(state.customerRows.length)}`;
@@ -181,6 +249,7 @@ export function renderCustomerRows() {
 
   byId("customers-prev").disabled = state.customerLoading || state.customerPage === 0;
   byId("customers-next").disabled = state.customerLoading || last >= state.customerTotal;
+  renderBulkSelectDropdown(state.customerTotal);
   renderSelectionSummary();
 }
 
@@ -192,6 +261,7 @@ export async function loadCustomers(resetPage = false) {
   if (!campaign) {
     state.customerRows = [];
     state.customerTotal = 0;
+    activeBulkRatio = null;
     emptyCallout.hidden = false;
     byId("customers-campaign-label").textContent = "No campaign selected";
     renderPriorityIntelligence([]);
@@ -238,23 +308,34 @@ export async function loadCustomers(resetPage = false) {
   }
 
   renderCustomerRows();
+  byId("customers-go-distribution").hidden = !(state.shortlistSource === "manual" && state.plannedCustomers.length > 0);
 }
 
-export function initCustomers() {
+export function initCustomers({ onNavigate } = {}) {
+  if (typeof onNavigate === "function") onNavigateCallback = onNavigate;
   byId("customer-search").addEventListener("input", renderCustomerRows);
   byId("priority-filter").addEventListener("change", renderCustomerRows);
-  byId("probability-filter").addEventListener("change", renderCustomerRows);
   byId("customer-sort").addEventListener("change", renderCustomerRows);
   byId("refresh-customers").addEventListener("click", () => loadCustomers(false));
+
+  const bulkSelect = byId("customer-bulk-select");
+  if (bulkSelect) {
+    bulkSelect.addEventListener("change", (event) => {
+      if (!event.target.value) return;
+      handleBulkSelect(Number(event.target.value));
+    });
+  }
 
   byId("select-page-customers").addEventListener("click", () => {
     const visible = getFilteredPageRows();
     visible.forEach((customer) => state.selectedCustomers.set(customerKey(customer), customer));
+    activeBulkRatio = null;
     renderCustomerRows();
   });
 
   byId("clear-selected-customers").addEventListener("click", () => {
     state.selectedCustomers.clear();
+    activeBulkRatio = null;
     renderCustomerRows();
   });
 
@@ -280,12 +361,24 @@ export function initCustomers() {
       byId("distribution-empty-callout").hidden = state.plannedCustomers.length > 0;
       byId("distribution-status").textContent =
         `${formatNumber(state.plannedCustomers.length)} manually selected customers are saved in the active shortlist. You can now distribute them across employees.`;
-      showToast(`Manual shortlist saved (${formatNumber(state.plannedCustomers.length)} customers).`);
+      byId("customers-go-distribution").hidden = false;
+      showToast(
+        `Shortlist updated — ${formatNumber(state.plannedCustomers.length)} customers added to Distribution.`,
+        {
+          actionLabel: "View in Distribution →",
+          onAction: () => onNavigateCallback("distribution"),
+          duration: 3500
+        }
+      );
     } catch (error) {
       showToast(`Could not save shortlist: ${error.message}`);
     } finally {
       button.disabled = state.selectedCustomers.size === 0;
     }
+  });
+
+  byId("customers-go-distribution").addEventListener("click", () => {
+    onNavigateCallback("distribution");
   });
 
   byId("customers-prev").addEventListener("click", () => {

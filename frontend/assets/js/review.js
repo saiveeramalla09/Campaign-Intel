@@ -1,6 +1,6 @@
-import { api } from "./api.js?v=14";
-import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js?v=14";
-import { selectCampaign, loadCampaigns } from "./campaigns.js?v=14";
+import { api } from "./api.js?v=20";
+import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js?v=20";
+import { selectCampaign, loadCampaigns } from "./campaigns.js?v=20";
 import {
   byId,
   showToast,
@@ -9,7 +9,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=14";
+} from "./ui.js?v=20";
 import {
   calculateCampaignSummary,
   createCumulativeChart,
@@ -18,7 +18,7 @@ import {
   createProbabilityChart,
   destroyAllReviewCharts,
   destroyChart
-} from "./reviewCharts.js?v=14";
+} from "./reviewCharts.js?v=20";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 let onCampaignSelectCallback = () => {};

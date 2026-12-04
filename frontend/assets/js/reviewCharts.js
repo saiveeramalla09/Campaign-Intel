@@ -1,4 +1,4 @@
-import { probabilityOf } from "./ui.js?v=14";
+import { probabilityOf } from "./ui.js?v=20";
 
 /**
  * reviewCharts.js
@@ -281,6 +281,53 @@ export function createProbabilityChart(canvas, customers) {
 }
 
 /**
+ * Render clickable HTML legend pills above the cumulative planning curve so they never overlap the Y-axis.
+ */
+function renderCumulativeLegend(chart, shortlistSize) {
+  const container = document.getElementById("review-cumulative-legend");
+  if (!container) return;
+
+  const items = [
+    { index: 0, label: "Cumulative expected subscriptions", swatchClass: "legend-swatch-line" }
+  ];
+
+  if (chart.data.datasets.length > 1) {
+    items.push({
+      index: 1,
+      label: `Current shortlist (${shortlistSize} customers)`,
+      swatchClass: "legend-swatch-dot"
+    });
+  }
+
+  const pills = items.map((item) => {
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "cumulative-legend-pill";
+    pill.setAttribute("aria-pressed", "true");
+
+    const swatch = document.createElement("span");
+    swatch.className = item.swatchClass;
+    swatch.setAttribute("aria-hidden", "true");
+
+    const text = document.createElement("span");
+    text.textContent = item.label;
+
+    pill.append(swatch, text);
+    pill.addEventListener("click", () => {
+      const currentlyVisible = chart.isDatasetVisible(item.index);
+      const nextVisible = !currentlyVisible;
+      chart.setDatasetVisibility(item.index, nextVisible);
+      chart.update();
+      pill.classList.toggle("is-hidden", !nextVisible);
+      pill.setAttribute("aria-pressed", String(nextVisible));
+    });
+    return pill;
+  });
+
+  container.replaceChildren(...pills);
+}
+
+/**
  * Render the cumulative campaign planning curve with a marker for the active shortlist size.
  */
 export function createCumulativeChart(canvas, customers, shortlistSize) {
@@ -289,6 +336,9 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
   if (!canvas || !ChartLib) return null;
 
   const curve = calculateCumulativeExpectedSubscriptions(customers);
+  const totalCustomers = curve.contacts.length;
+  const activeShortlist = Number(shortlistSize) || 0;
+
   const datasets = [
     {
       label: "Cumulative expected subscriptions",
@@ -297,29 +347,57 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
       backgroundColor: "rgba(31, 122, 99, 0.09)",
       fill: true,
       borderWidth: 2,
-      pointRadius: curve.contacts.length <= 25 ? 3 : 0,
-      pointHoverRadius: 5,
+      pointRadius: totalCustomers <= 25 ? 3 : 0,
+      pointHoverRadius: 6,
+      pointHoverBackgroundColor: "#1f7a63",
+      pointHoverBorderColor: "#ffffff",
+      pointHoverBorderWidth: 2,
       tension: 0.15
     }
   ];
 
   // Add a highlighted marker point at the manager's current shortlist size
-  const markerIndex = Number(shortlistSize) - 1;
+  const markerIndex = activeShortlist - 1;
   if (markerIndex >= 0 && markerIndex < curve.expectedSubscriptions.length) {
     const markerData = [];
     for (let i = 0; i < curve.expectedSubscriptions.length; i += 1) {
       markerData.push(i === markerIndex ? curve.expectedSubscriptions[i] : null);
     }
     datasets.push({
-      label: `Current shortlist (${shortlistSize} customers)`,
+      label: `Current shortlist (${activeShortlist} customers)`,
       data: markerData,
       borderColor: "#081c2d",
       backgroundColor: "#081c2d",
       pointRadius: 7,
-      pointHoverRadius: 9,
+      pointHitRadius: 18,
+      pointHoverRadius: 11,
+      pointHoverBackgroundColor: "#081c2d",
+      pointHoverBorderColor: "#ffffff",
+      pointHoverBorderWidth: 2,
       showLine: false
     });
   }
+
+  // Draw a subtle vertical dashed crosshair guide line on hover
+  const crosshairPlugin = {
+    id: "cumulativeCrosshair",
+    afterDatasetsDraw: function (chart) {
+      const active = chart.tooltip && chart.tooltip._active;
+      if (!active || !active.length) return;
+      const x = active[0].element.x;
+      const { top, bottom } = chart.chartArea;
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
 
   activeCharts.cumulative = new ChartLib(canvas, {
     type: "line",
@@ -327,24 +405,51 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
       labels: curve.contacts,
       datasets
     },
+    plugins: [crosshairPlugin],
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      layout: {
+        padding: { top: 8, right: 12, bottom: 4, left: 4 }
+      },
+      interaction: {
+        mode: "index",
+        intersect: false
+      },
       plugins: {
-        legend: {
-          display: datasets.length > 1,
-          position: "top",
-          align: "start"
-        },
+        legend: { display: false },
         tooltip: {
+          backgroundColor: "#ffffff",
+          titleColor: "#081c2d",
+          bodyColor: "#334155",
+          borderColor: "#cbd5e1",
+          borderWidth: 1,
+          padding: 12,
+          cornerRadius: 8,
+          displayColors: false,
+          filter: function (tooltipItem) {
+            return tooltipItem.datasetIndex === 0 || !activeCharts.cumulative.isDatasetVisible(0);
+          },
           callbacks: {
             title: function (items) {
               if (!items.length) return "";
-              return `Top ${items[0].label} ranked customers`;
+              const rank = Number(items[0].label) || 0;
+              const pct = totalCustomers > 0 ? ((rank / totalCustomers) * 100).toFixed(1) : "0.0";
+              return `Customers contacted: ${rank} of ${totalCustomers} (${pct}%)`;
             },
             label: function (context) {
               if (context.parsed.y === null) return "";
-              return `Expected subscriptions: ${context.parsed.y.toFixed(2)}`;
+              const rank = Number(context.label) || 0;
+              const cumExpected = Number(context.parsed.y) || 0;
+              const yieldRate = rank > 0 ? ((cumExpected / rank) * 100).toFixed(2) : "0.00";
+              const status = activeShortlist > 0 && rank <= activeShortlist
+                ? "Within current shortlist"
+                : "Outside current shortlist";
+              return [
+                `Expected subscriptions: ${cumExpected.toFixed(2)}`,
+                `Estimated yield rate: ${yieldRate}%`,
+                `Status: ${status}`
+              ];
             }
           }
         }
@@ -358,12 +463,18 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
         y: {
           beginAtZero: true,
           grid: { color: "#e2e8f0" },
-          title: { display: true, text: "Cumulative Expected Subscriptions", color: "#475569" }
+          title: {
+            display: true,
+            text: "Expected subscriptions",
+            color: "#475569",
+            padding: { top: 0, bottom: 10 }
+          }
         }
       }
     }
   });
 
+  renderCumulativeLegend(activeCharts.cumulative, activeShortlist);
   return activeCharts.cumulative;
 }
 

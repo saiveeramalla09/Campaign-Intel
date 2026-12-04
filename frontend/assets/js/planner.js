@@ -1,5 +1,5 @@
-import { api } from "./api.js?v=14";
-import { state, getActiveCampaign, loadAllCampaignCustomers, applyWorkspaceData } from "./state.js?v=14";
+import { api } from "./api.js?v=20";
+import { state, getActiveCampaign, loadAllCampaignCustomers, applyWorkspaceData } from "./state.js?v=20";
 import {
   byId,
   showToast,
@@ -7,7 +7,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=14";
+} from "./ui.js?v=20";
 
 const SHORTLIST_PREVIEW_LIMIT = 10;
 

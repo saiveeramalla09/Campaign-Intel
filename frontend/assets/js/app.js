@@ -1,18 +1,18 @@
-import { API_BASE_URL } from "./api.js?v=14";
-import { state, getActiveCampaign, resetDerivedCampaignData, loadCampaignWorkspace } from "./state.js?v=14";
-import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=14";
+import { API_BASE_URL } from "./api.js?v=20";
+import { state, getActiveCampaign, resetDerivedCampaignData, loadCampaignWorkspace } from "./state.js?v=20";
+import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=20";
 import {
   initCampaigns,
   loadCampaigns,
   loadSystemStatus,
   selectCampaign,
   renderSelectedCampaignSummary
-} from "./campaigns.js?v=14";
-import { initDashboard, loadDashboard } from "./dashboard.js?v=14";
-import { initCustomers, loadCustomers } from "./customers.js?v=14";
-import { initPlanner, loadPlanData } from "./planner.js?v=14";
-import { initDistribution, refreshDistributionView } from "./distribution.js?v=14";
-import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=14";
+} from "./campaigns.js?v=20";
+import { initDashboard, loadDashboard } from "./dashboard.js?v=20";
+import { initCustomers, loadCustomers } from "./customers.js?v=20";
+import { initPlanner, loadPlanData } from "./planner.js?v=20";
+import { initDistribution, refreshDistributionView } from "./distribution.js?v=20";
+import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=20";
 
 const VIEW_META = {
   dashboard: {
@@ -53,21 +53,36 @@ async function ensureActiveWorkspaceLoaded({ force = false } = {}) {
 
 async function showSection(section) {
   const target = VIEW_META[section] ? section : "dashboard";
+  const viewIds = {
+    dashboard: "dashboard-view",
+    campaigns: "campaigns-view",
+    plan: "plan-view",
+    customers: "customers-view",
+    distribution: "distribution-view",
+    review: "review-view"
+  };
 
-  byId("dashboard-view").hidden = target !== "dashboard";
-  byId("campaigns-view").hidden = target !== "campaigns";
-  byId("plan-view").hidden = target !== "plan";
-  byId("customers-view").hidden = target !== "customers";
-  byId("distribution-view").hidden = target !== "distribution";
-  byId("review-view").hidden = target !== "review";
+  Object.entries(viewIds).forEach(([key, id]) => {
+    const el = byId(id);
+    const isActive = key === target;
+    el.hidden = !isActive;
+    el.classList.remove("view-entering");
+    if (isActive) {
+      // Trigger a clean 180ms fade-in whenever a tab becomes active
+      void el.offsetWidth;
+      el.classList.add("view-entering");
+    }
+  });
 
   document.querySelectorAll(".nav-link").forEach((link) => {
     link.classList.toggle("is-active", link.dataset.section === target);
   });
 
+  byId("dash-new-campaign-btn").hidden = target !== "dashboard";
   byId("page-title").textContent = VIEW_META[target].title;
   byId("page-description").textContent = VIEW_META[target].description;
 
+  window.scrollTo({ top: 0, behavior: "smooth" });
   await ensureActiveWorkspaceLoaded();
 
   if (target === "dashboard") loadDashboard();
@@ -103,13 +118,29 @@ function setupNavigation() {
     });
   });
 
-  byId("campaign-switcher").addEventListener("change", async (event) => {
-    const campaign = state.campaigns.find((item) => String(item.id) === event.target.value);
-    if (!campaign) return;
-    selectCampaign(campaign);
-    resetDerivedCampaignData();
-    await handleActiveCampaignChanged();
-    showToast(`Working campaign set to ${campaignDisplayName(campaign)}.`);
+  const dropdown = byId("campaign-dropdown");
+  const switcher = byId("campaign-switcher");
+  const menu = byId("campaign-switcher-menu");
+
+  switcher.addEventListener("click", () => {
+    if (switcher.disabled) return;
+    const isOpen = !menu.hidden;
+    menu.hidden = isOpen;
+    switcher.setAttribute("aria-expanded", String(!isOpen));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!dropdown.contains(event.target)) {
+      menu.hidden = true;
+      switcher.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      menu.hidden = true;
+      switcher.setAttribute("aria-expanded", "false");
+    }
   });
 }
 
@@ -119,14 +150,14 @@ async function init() {
     month: "long",
     year: "numeric"
   }).format(new Date());
-  byId("footer-api").textContent = `API: ${API_BASE_URL}`;
 
   setupNavigation();
+  byId("dash-new-campaign-btn").addEventListener("click", () => showSection("campaigns"));
   initDashboard({ onNavigate: showSection, onCampaignSelect: handleActiveCampaignChanged });
   initCampaigns({ onCampaignSelect: handleActiveCampaignChanged });
-  initCustomers();
+  initCustomers({ onNavigate: showSection });
   initPlanner();
-  initDistribution();
+  initDistribution({ onNavigate: showSection });
   initReview({ onCampaignSelect: handleActiveCampaignChanged });
 
   await loadSystemStatus();
@@ -136,10 +167,10 @@ async function init() {
     await ensureActiveWorkspaceLoaded({ force: true });
   } catch (error) {
     const switcher = byId("campaign-switcher");
-    switcher.replaceChildren(new Option("Campaigns unavailable", ""));
+    byId("campaign-switcher-name").textContent = "Campaigns unavailable";
     switcher.disabled = true;
     renderSelectedCampaignSummary(null);
-    renderTableMessage(byId("saved-campaigns-body"), 5, error.message);
+    renderTableMessage(byId("dash-recent-body"), 6, error.message);
     showToast(error.message);
   }
 

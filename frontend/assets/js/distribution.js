@@ -1,5 +1,5 @@
-import { api } from "./api.js?v=14";
-import { state, getActiveCampaign, applyWorkspaceData } from "./state.js?v=14";
+import { api } from "./api.js?v=20";
+import { state, getActiveCampaign, applyWorkspaceData } from "./state.js?v=20";
 import {
   byId,
   showToast,
@@ -7,7 +7,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=14";
+} from "./ui.js?v=20";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 const CSV_HEADERS = [
@@ -21,6 +21,7 @@ const CSV_HEADERS = [
 
 let selectedEmployeeIndex = 0;
 let worklistLimit = "5";
+let onNavigateCallback = () => {};
 
 function csvCell(value) {
   const text = value == null ? "" : String(value);
@@ -630,8 +631,10 @@ export function refreshDistributionView() {
   }
 }
 
-export function initDistribution() {
+export function initDistribution({ onNavigate } = {}) {
+  if (typeof onNavigate === "function") onNavigateCallback = onNavigate;
   renderEmployeeRoster();
+  byId("distribution-plan-again").addEventListener("click", () => onNavigateCallback("customers"));
   byId("employee-count").addEventListener("change", handleEmployeeCountChange);
   byId("add-employee-btn").addEventListener("click", handleAddEmployee);
   byId("new-employee-name").addEventListener("keydown", (event) => {

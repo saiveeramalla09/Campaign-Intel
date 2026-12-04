@@ -6,13 +6,55 @@ let toastTimer;
 
 export const byId = (id) => document.getElementById(id);
 
-export function showToast(message) {
+function hideToast() {
   const toast = byId("toast");
   if (!toast) return;
-  toast.textContent = message;
-  toast.classList.add("is-visible");
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 3200);
+  toast.classList.remove("is-visible");
+  toast.hidden = true;
+}
+
+export function showToast(message, { actionLabel = "", onAction = null, duration = 3500 } = {}) {
+  const toast = byId("toast");
+  const msgEl = byId("toast-message");
+  const actionBtn = byId("toast-action");
+  const closeBtn = byId("toast-close");
+  if (!toast || !msgEl) return;
+
+  msgEl.textContent = message;
+
+  if (actionBtn) {
+    if (actionLabel && typeof onAction === "function") {
+      actionBtn.textContent = actionLabel;
+      actionBtn.hidden = false;
+      actionBtn.onclick = () => {
+        hideToast();
+        onAction();
+      };
+    } else {
+      actionBtn.hidden = true;
+      actionBtn.onclick = null;
+    }
+  }
+
+  if (closeBtn) {
+    closeBtn.onclick = () => hideToast();
+  }
+
+  toast.hidden = false;
+  // Force layout so the slide/fade transition runs cleanly
+  void toast.offsetWidth;
+  toast.classList.add("is-visible");
+
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.classList.remove("is-visible");
+    window.setTimeout(() => {
+      if (!toast.classList.contains("is-visible")) {
+        toast.hidden = true;
+      }
+    }, 220);
+  }, duration);
 }
 
 export function setStatus(id, text, level) {

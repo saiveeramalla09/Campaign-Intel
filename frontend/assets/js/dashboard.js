@@ -1,10 +1,11 @@
+import { api } from "./api.js?v=20";
 import {
   state,
   getActiveCampaign,
   loadAllCampaignCustomers,
   resetDerivedCampaignData
-} from "./state.js?v=14";
-import { selectCampaign } from "./campaigns.js?v=14";
+} from "./state.js?v=20";
+import { selectCampaign, loadCampaigns } from "./campaigns.js?v=20";
 import {
   byId,
   showToast,
@@ -13,22 +14,28 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=14";
+} from "./ui.js?v=20";
 
 const PRIORITY_DEFINITIONS = [
-  { band: "P1", label: "Top 10% highest propensity" },
-  { band: "P2", label: "Next 20% high propensity" },
-  { band: "P3", label: "Next 30% moderate propensity" },
-  { band: "P4", label: "Remaining 40% lower propensity" }
+  { band: "P1", label: "Highest propensity tier" },
+  { band: "P2", label: "High propensity tier" },
+  { band: "P3", label: "Moderate propensity tier" },
+  { band: "P4", label: "Lower propensity tier" }
 ];
 
 let onNavigateCallback = () => {};
 let onCampaignSelectCallback = () => {};
+let manageMode = false;
+let pendingDeleteCampaign = null;
 
 function renderOverviewAndIntelligence(campaign) {
   const hasCampaign = Boolean(campaign);
   const shortlist = state.plannedCustomers;
   const hasPlan = shortlist.length > 0;
+  const assignments = state.employeeAssignments;
+  const assignedCount = assignments.reduce((sum, emp) => sum + (emp.customers?.length || 0), 0);
+  const readinessBadge = byId("dash-readiness-badge");
+  const intelActionBtn = byId("dash-intel-action");
 
   byId("dash-campaign-name").textContent = hasCampaign
     ? campaignDisplayName(campaign)
@@ -41,6 +48,19 @@ function renderOverviewAndIntelligence(campaign) {
     ? formatNumber(campaign.total_customers)
     : "—";
 
+  if (!hasCampaign) {
+    readinessBadge.textContent = "No campaign";
+  } else if (!hasPlan) {
+    readinessBadge.textContent = "Planning needed";
+  } else if (!assignments.length) {
+    readinessBadge.textContent = "Shortlist ready · Unassigned";
+  } else if (assignedCount < shortlist.length) {
+    readinessBadge.textContent = `${formatNumber(assignedCount)}/${formatNumber(shortlist.length)} assigned`;
+  } else {
+    const label = assignments.length === 1 ? "employee" : "employees";
+    readinessBadge.textContent = `Ready · Assigned to ${formatNumber(assignments.length)} ${label}`;
+  }
+
   if (hasPlan) {
     const expectedSubs = shortlist.reduce((sum, customer) => sum + probabilityOf(customer), 0);
     const expectedRate = (expectedSubs / shortlist.length) * 100;
@@ -48,18 +68,43 @@ function renderOverviewAndIntelligence(campaign) {
     byId("dash-shortlist-size").textContent = formatNumber(shortlist.length);
     byId("dash-expected-subs").textContent = formatNumber(expectedSubs, 2);
     byId("dash-expected-rate").textContent = `${expectedRate.toFixed(2)}%`;
-    const shortlistLabel = state.shortlistSource === "manual"
-      ? `${formatNumber(shortlist.length)} manually selected customers are in the active shortlist`
-      : `${formatNumber(shortlist.length)} highest-ranked customers are selected by rank for contact`;
-    byId("dash-intelligence-summary").textContent =
-      `${shortlistLabel}, yielding ${formatNumber(expectedSubs, 2)} expected subscriptions (${expectedRate.toFixed(2)}% expected rate).`;
+
+    const assignmentContext = !assignments.length
+      ? "Not yet assigned to employees."
+      : assignedCount < shortlist.length
+        ? `${formatNumber(shortlist.length - assignedCount)} customers still need assignment.`
+        : `Distributed across ${formatNumber(assignments.length)} ${assignments.length === 1 ? "employee" : "employees"}.`;
+
+    if (state.shortlistSource === "manual") {
+      byId("dash-intelligence-summary").textContent = `Manual shortlist active from Customers. ${assignmentContext}`;
+    } else if (state.campaignPlan?.target_subscriptions) {
+      const cap = state.campaignPlan.calling_capacity || shortlist.length;
+      byId("dash-intelligence-summary").textContent =
+        `Sized for target of ${formatNumber(state.campaignPlan.target_subscriptions)} subscriptions (capacity ${formatNumber(cap)}). ${assignmentContext}`;
+    } else {
+      byId("dash-intelligence-summary").textContent = `Ranked contact shortlist active. ${assignmentContext}`;
+    }
+
+    intelActionBtn.hidden = false;
+    if (!assignments.length || assignedCount < shortlist.length) {
+      intelActionBtn.textContent = "Assign worklists";
+      intelActionBtn.onclick = () => onNavigateCallback("distribution");
+    } else {
+      intelActionBtn.textContent = "Open shortlist";
+      intelActionBtn.onclick = () => onNavigateCallback("customers");
+    }
   } else {
     byId("dash-shortlist-size").textContent = hasCampaign ? "Not planned" : "—";
     byId("dash-expected-subs").textContent = "—";
     byId("dash-expected-rate").textContent = "—";
     byId("dash-intelligence-summary").textContent = hasCampaign
-      ? "No contact plan calculated yet. Open Plan to set a subscription goal and calling capacity."
+      ? "No contact plan saved yet. Open Plan to set your subscription goal and calling capacity."
       : "Upload a customer CSV on Campaigns to score term-deposit subscription probabilities.";
+    intelActionBtn.hidden = !hasCampaign;
+    if (hasCampaign) {
+      intelActionBtn.textContent = "Open Plan";
+      intelActionBtn.onclick = () => onNavigateCallback("plan");
+    }
   }
 }
 
@@ -74,12 +119,26 @@ function renderWorkflowProgress(campaign) {
     prioritize: hasRankings,
     plan: hasPlan,
     distribute: hasDistribution,
-    review: hasCampaign
+    review: hasDistribution
   };
+
+  let activeStep = "predict";
+  if (hasCampaign && !hasPlan) activeStep = "plan";
+  else if (hasPlan && !hasDistribution) activeStep = "distribute";
+  else if (hasDistribution) activeStep = "review";
+
+  const stepNumbers = { predict: "1", prioritize: "2", plan: "3", distribute: "4", review: "5" };
 
   document.querySelectorAll("[data-workflow-step]").forEach((element) => {
     const key = element.dataset.workflowStep;
-    element.classList.toggle("is-done", Boolean(stepStates[key]));
+    const isDone = Boolean(stepStates[key]) && key !== activeStep;
+    const isCurrent = key === activeStep;
+    element.classList.toggle("is-done", isDone);
+    element.classList.toggle("is-current", isCurrent);
+    const marker = element.querySelector(".progress-marker");
+    if (marker) {
+      marker.textContent = isDone ? "✓" : (stepNumbers[key] || "");
+    }
   });
 
   let nextAction = {
@@ -125,7 +184,7 @@ function renderPriorityDistribution(customers) {
       if (seg) seg.style.width = "0%";
     });
     bar.setAttribute("aria-label", "No priority data available");
-    renderTableMessage(body, 4, "Select or upload a campaign to view P1–P4 priority counts.");
+    renderTableMessage(body, 5, "Select or upload a campaign to view P1–P4 priority counts.");
     return;
   }
 
@@ -133,6 +192,14 @@ function renderPriorityDistribution(customers) {
   customers.forEach((customer) => {
     if (counts[customer.priority_band] !== undefined) {
       counts[customer.priority_band] += 1;
+    }
+  });
+
+  const shortlistCounts = { P1: 0, P2: 0, P3: 0, P4: 0 };
+  const hasShortlist = state.plannedCustomers.length > 0;
+  state.plannedCustomers.forEach((customer) => {
+    if (shortlistCounts[customer.priority_band] !== undefined) {
+      shortlistCounts[customer.priority_band] += 1;
     }
   });
 
@@ -160,11 +227,15 @@ function renderPriorityDistribution(customers) {
     countCell.className = "col-num";
     countCell.textContent = formatNumber(count);
 
+    const shortlistCell = document.createElement("td");
+    shortlistCell.className = "col-num";
+    shortlistCell.textContent = hasShortlist ? formatNumber(shortlistCounts[band]) : "—";
+
     const shareCell = document.createElement("td");
     shareCell.className = "col-num";
     shareCell.textContent = `${share.toFixed(1)}%`;
 
-    row.append(bandCell, defCell, countCell, shareCell);
+    row.append(bandCell, defCell, countCell, shortlistCell, shareCell);
     return row;
   });
 
@@ -172,14 +243,63 @@ function renderPriorityDistribution(customers) {
   body.replaceChildren(...rows);
 }
 
+function openDeleteConfirm(campaign) {
+  pendingDeleteCampaign = campaign;
+  byId("confirm-dialog-title").textContent = `Remove "${campaignDisplayName(campaign)}" (#${campaign.id})?`;
+  byId("confirm-dialog").hidden = false;
+  byId("confirm-yes-btn").disabled = false;
+}
+
+function closeDeleteConfirm() {
+  pendingDeleteCampaign = null;
+  byId("confirm-dialog").hidden = true;
+}
+
+async function confirmDeleteCampaign() {
+  const target = pendingDeleteCampaign;
+  if (!target) return;
+
+  const yesBtn = byId("confirm-yes-btn");
+  yesBtn.disabled = true;
+
+  try {
+    const wasActive = String(target.id) === String(state.selectedCampaignId);
+    await api.deleteCampaign(target.id);
+    closeDeleteConfirm();
+
+    await loadCampaigns();
+    if (wasActive) {
+      resetDerivedCampaignData();
+      await onCampaignSelectCallback(getActiveCampaign());
+    }
+    await loadDashboard();
+    showToast("Campaign removed.");
+  } catch (error) {
+    closeDeleteConfirm();
+    showToast(`Could not remove campaign: ${error.message}`);
+  } finally {
+    yesBtn.disabled = false;
+  }
+}
+
+function renderManageToggle() {
+  const btn = byId("dash-manage-uploads");
+  if (!btn) return;
+  btn.textContent = manageMode ? "Done" : "Manage uploads";
+  btn.classList.toggle("is-active", manageMode);
+}
+
 function renderRecentCampaigns() {
   const body = byId("dash-recent-body");
+  renderManageToggle();
+
   if (!state.campaigns.length) {
     renderTableMessage(body, 6, "No saved campaigns yet. Upload a CSV on Campaigns to get started.");
     return;
   }
 
-  const rows = state.campaigns.slice(0, 5).map((campaign) => {
+  const visibleCampaigns = manageMode ? state.campaigns : state.campaigns.slice(0, 5);
+  const rows = visibleCampaigns.map((campaign) => {
     const row = document.createElement("tr");
 
     const idCell = document.createElement("td");
@@ -206,6 +326,9 @@ function renderRecentCampaigns() {
 
     const actionCell = document.createElement("td");
     actionCell.className = "col-action";
+    const actionGroup = document.createElement("div");
+    actionGroup.className = "table-action-group";
+
     const isActive = String(campaign.id) === String(state.selectedCampaignId);
     const button = document.createElement("button");
     button.type = "button";
@@ -219,8 +342,18 @@ function renderRecentCampaigns() {
       loadDashboard();
       showToast(`Working campaign set to ${campaignDisplayName(campaign)}.`);
     });
+    actionGroup.append(button);
 
-    actionCell.append(button);
+    if (manageMode) {
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "table-action-danger";
+      removeBtn.textContent = "Remove";
+      removeBtn.addEventListener("click", () => openDeleteConfirm(campaign));
+      actionGroup.append(removeBtn);
+    }
+
+    actionCell.append(actionGroup);
     row.append(actionCell);
     return row;
   });
@@ -246,7 +379,7 @@ export async function loadDashboard() {
     return;
   }
 
-  renderTableMessage(byId("dash-priority-body"), 4, "Loading priority distribution…");
+  renderTableMessage(byId("dash-priority-body"), 5, "Loading priority distribution…");
 
   try {
     const customers = await loadAllCampaignCustomers(campaign.id);
@@ -256,7 +389,7 @@ export async function loadDashboard() {
   } catch (error) {
     renderTableMessage(
       byId("dash-priority-body"),
-      4,
+      5,
       `Could not load priority breakdown: ${error.message}`
     );
   }
@@ -269,6 +402,22 @@ export function initDashboard({ onNavigate, onCampaignSelect } = {}) {
   byId("dash-next-action-btn").addEventListener("click", (event) => {
     const target = event.currentTarget.dataset.targetSection || "campaigns";
     onNavigateCallback(target);
+  });
+
+  byId("dash-manage-uploads").addEventListener("click", () => {
+    manageMode = !manageMode;
+    renderRecentCampaigns();
+  });
+
+  byId("confirm-no-btn").addEventListener("click", closeDeleteConfirm);
+  byId("confirm-yes-btn").addEventListener("click", confirmDeleteCampaign);
+  byId("confirm-dialog").addEventListener("click", (event) => {
+    if (event.target === byId("confirm-dialog")) closeDeleteConfirm();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !byId("confirm-dialog").hidden) {
+      closeDeleteConfirm();
+    }
   });
 
   document.querySelectorAll("[data-dash-nav]").forEach((button) => {
