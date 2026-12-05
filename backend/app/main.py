@@ -1,11 +1,8 @@
 """
-Bank Campaign Intelligence - ML API
+main.py - FastAPI ML scoring API, campaign management, and workspace persistence routes.
 
-Upload a customer CSV  ->  the saved model gives each customer a probability of
-subscribing to a term deposit  ->  customers are ranked  ->  top-N shortlist
-->  everything is saved in the database (see database.py), so it can be used again later.
-
-Run:  uvicorn main:app --reload        Docs:  http://127.0.0.1:8000/docs
+Validates uploaded CSVs, predicts term-deposit subscription probabilities,
+ranks customers into P1-P4 priority bands, and stores results in MySQL.
 """
 import json
 from io import BytesIO
@@ -20,6 +17,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import database
+
+import os
 
 
 # =====================================================================
@@ -48,11 +47,11 @@ NUMERIC_RANGES = {
 # Priority bands: P1 = best 10% of the file, P2 = next 20%, and so on.
 PRIORITY_BANDS = [("P1", 0.10), ("P2", 0.30), ("P3", 0.60), ("P4", 1.00)]
 
-# If the uploaded file has one of these columns, it is stored for the replay demo (never used to predict).
+# Optional outcome columns in uploaded CSVs (stored for reference only, never used to predict).
 OUTCOME_COLUMNS = ["actual_outcome", "y"]
 
 # Web pages allowed to call this API from the browser (add your deployed frontend's address here).
-ALLOWED_ORIGINS = ["http://127.0.0.1:5500", "http://localhost:5500"]     # VS Code Live Server
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://127.0.0.1:5500,http://localhost:5500").split(",")
 
 DEFAULT_TOP_N = 20
 MAX_FILE_MB = 20
@@ -110,12 +109,14 @@ app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=
 
 @app.get("/")
 def home():
+    """Return basic API metadata and documentation links."""
     return {"message": "Bank Campaign Intelligence ML API", "docs": "/docs",
             "health": "/health", "prediction_endpoint": "POST /predict-csv"}
 
 
 @app.get("/health")
 def health():
+    """Report API readiness, loaded model version, and database dialect."""
     return {"status": "ok", "model_loaded": True,
             "model_version": metadata["model_version"],
             "scikit_learn_version": sklearn.__version__,
@@ -124,6 +125,7 @@ def health():
 
 @app.get("/model-info")
 def model_info():
+    """Return model metadata, feature list, and offline test evaluation metrics."""
     return {"model_version": metadata["model_version"],
             "selected_model": metadata["selected_model"],
             "what_is_predicted": metadata["what_is_predicted"],
@@ -213,7 +215,7 @@ def make_warnings(df: pd.DataFrame, X: pd.DataFrame) -> list:
         notes.append("No customer_id column: customers are identified by record_id (row number).")
     outcome_column = find_outcome_column(df)
     if outcome_column:
-        notes.append(f"Column '{outcome_column}' was NOT used for prediction. It is stored only for the replay demo.")
+        notes.append(f"Column '{outcome_column}' was NOT used for prediction and is stored for reference only.")
 
     for col in CATEGORICAL_FEATURES:
         unseen = sorted(set(X[col].dropna()) - set(known_categories[col]))
@@ -289,6 +291,7 @@ def predict_csv(
     top_n: int = Form(DEFAULT_TOP_N, ge=1, le=MAX_ROWS, description="How many top customers to shortlist"),
     campaign_name: str = Form("", description="A name for this campaign (default: the file name)"),
 ):
+    """Validate an uploaded CSV, score subscription probabilities, rank customers, and save to MySQL."""
     # 1. read and check the file
     df = read_csv_upload(file)
     check_required_columns(df)
@@ -333,6 +336,7 @@ def predict_csv(
 # =====================================================================
 
 def get_campaign_or_404(campaign_id: int) -> dict:
+    """Fetch a campaign by ID or raise HTTP 404 if it does not exist."""
     campaign = database.get_campaign(campaign_id)
     if campaign is None:
         raise HTTPException(404, f"Campaign {campaign_id} not found.")
@@ -341,12 +345,13 @@ def get_campaign_or_404(campaign_id: int) -> dict:
 
 @app.get("/campaigns")
 def list_campaigns():
-    """All saved campaigns, newest first."""
+    """Return all saved campaigns, newest first."""
     return database.list_campaigns()
 
 
 @app.get("/campaigns/{campaign_id}")
 def campaign_summary(campaign_id: int):
+    """Return metadata for a single saved campaign."""
     return get_campaign_or_404(campaign_id)
 
 
@@ -367,6 +372,7 @@ def campaign_customers(
 
 @app.delete("/campaigns/{campaign_id}")
 def delete_campaign(campaign_id: int):
+    """Delete a campaign and all associated customer, plan, employee, and assignment records."""
     get_campaign_or_404(campaign_id)
     database.delete_campaign(campaign_id)
     return {"deleted": campaign_id}

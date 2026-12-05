@@ -1,3 +1,6 @@
+/**
+ * campaigns.js - CSV upload, system status check, and campaign dropdown (Campaigns view & navbar).
+ */
 import { api } from "./api.js?v=22";
 import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js?v=22";
 import {
@@ -6,8 +9,7 @@ import {
   setStatus,
   formatDate,
   formatNumber,
-  campaignDisplayName,
-  renderTableMessage
+  campaignDisplayName
 } from "./ui.js?v=22";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;

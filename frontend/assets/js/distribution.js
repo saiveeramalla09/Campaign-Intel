@@ -1,3 +1,6 @@
+/**
+ * distribution.js - Employee roster management, round-robin assignment, and CSV exports (Distribution view).
+ */
 import { api } from "./api.js?v=22";
 import { state, getActiveCampaign, applyWorkspaceData } from "./state.js?v=22";
 import {

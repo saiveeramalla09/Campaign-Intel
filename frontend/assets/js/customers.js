@@ -1,3 +1,6 @@
+/**
+ * customers.js - Paginated customer ranking table, filters, bulk selection, and manual shortlists (Customers view).
+ */
 import { api } from "./api.js?v=22";
 import {
   state,

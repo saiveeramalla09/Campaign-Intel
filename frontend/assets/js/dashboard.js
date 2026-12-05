@@ -1,3 +1,6 @@
+/**
+ * dashboard.js - Active campaign overview, workflow progress, P1-P4 breakdown, and saved uploads (Dashboard view).
+ */
 import { api } from "./api.js?v=22";
 import {
   state,

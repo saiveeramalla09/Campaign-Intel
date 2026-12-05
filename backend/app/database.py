@@ -1,10 +1,7 @@
 """
-database.py - everything that talks to the database.
+database.py - MySQL schema, connection setup, and transactional database helpers.
 
-CampaignIntel uses MySQL as its primary database via SQLAlchemy Core + PyMySQL.
-The connection is configured through the environment variable DATABASE_URL:
-
-    mysql+pymysql://user:password@127.0.0.1:3306/campaignintel
+Uses SQLAlchemy Core + PyMySQL configured via DATABASE_URL.
 """
 import os
 from pathlib import Path
@@ -38,13 +35,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv()
 
 
-
-
 # =====================================================================
 # 1. CONNECTION
 # =====================================================================
 
 def _normalize_database_url(raw_url: str) -> str:
+    """Validate DATABASE_URL and normalize mysql:// to mysql+pymysql://."""
     url = (raw_url or "").strip()
     if not url:
         raise RuntimeError(
@@ -60,13 +56,15 @@ def _normalize_database_url(raw_url: str) -> str:
         "(use mysql+pymysql://user:password@host:3306/campaignintel)."
     )
 
+
 DATABASE_URL = _normalize_database_url(os.getenv("DATABASE_URL", ""))
 
+# TiDB Cloud requires TLS with a verified CA bundle; local MySQL can set DB_SSL=false.
 connect_args = {}
 if os.getenv("DB_SSL", "").lower() == "true" or "tidbcloud.com" in DATABASE_URL:
     connect_args = {"ssl": {"ca": certifi.where()}}
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300, connect_args=connect_args)                                # "mysql" (or "sqlite" in isolated unit tests)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300, connect_args=connect_args)
 name = engine.dialect.name
 
 # =====================================================================
@@ -103,8 +101,7 @@ customers = Table(
     Column("default", String(50)), Column("housing", String(50)), Column("loan", String(50)),
     Column("contact", String(50)), Column("month", String(50)), Column("poutcome", String(50)),
 
-    # only filled if the uploaded file has a 'y' or 'actual_outcome' column.
-    # NEVER used for prediction; only for the replay demo (step 5).
+    # Only populated if the uploaded CSV has a 'y' or 'actual_outcome' column; never used for prediction.
     Column("true_outcome", String(20)),
 )
 Index("ix_customers_rank", customers.c.campaign_id, customers.c.rank)
@@ -198,7 +195,7 @@ def save_campaign(campaign_name, filename, model_version, table):
         campaign_id = result.inserted_primary_key[0]
 
         table = table.assign(campaign_id=campaign_id)
-        table.to_sql("customers", connection, if_exists="append", index=False)
+        table.to_sql("customers", connection, if_exists="append", index=False, chunksize=2000)
     return campaign_id
 
 
@@ -257,6 +254,7 @@ class DuplicateEmployeeError(ValueError):
 
 
 def _format_customer_row(row):
+    """Normalize probability fields and add percentage value for API responses."""
     item = dict(row)
     prob = float(item.get("subscription_probability") or 0.0)
     item["subscription_probability"] = prob
@@ -297,6 +295,7 @@ def _build_employee_assignments(employees, assignment_rows):
 
 
 def _read_workspace_with_connection(connection, campaign_id):
+    """Fetch plan, shortlist, employees, and assignments using an open DB connection."""
     plan_row = connection.execute(
         select(
             campaign_plans.c.campaign_id,

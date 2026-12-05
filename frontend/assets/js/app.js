@@ -1,11 +1,12 @@
-import { API_BASE_URL } from "./api.js?v=22";
-import { state, getActiveCampaign, resetDerivedCampaignData, loadCampaignWorkspace } from "./state.js?v=22";
-import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=22";
+/**
+ * app.js - Application entry point, tab navigation, and workspace startup (global shell).
+ */
+import { getActiveCampaign, loadCampaignWorkspace } from "./state.js?v=22";
+import { byId, showToast, renderTableMessage } from "./ui.js?v=22";
 import {
   initCampaigns,
   loadCampaigns,
   loadSystemStatus,
-  selectCampaign,
   renderSelectedCampaignSummary
 } from "./campaigns.js?v=22";
 import { initDashboard, loadDashboard } from "./dashboard.js?v=22";

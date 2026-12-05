@@ -1,3 +1,6 @@
+/**
+ * review.js - Campaign overview, target progress, analytics charts, history, and model audit details (Review view).
+ */
 import { api } from "./api.js?v=22";
 import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js?v=22";
 import { selectCampaign, loadCampaigns } from "./campaigns.js?v=22";

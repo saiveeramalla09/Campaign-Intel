@@ -1,3 +1,6 @@
+/**
+ * planner.js - Goal-based contact volume calculator, capacity check, and shortlist saving (Plan view).
+ */
 import { api } from "./api.js?v=22";
 import { state, getActiveCampaign, loadAllCampaignCustomers, applyWorkspaceData } from "./state.js?v=22";
 import {

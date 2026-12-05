@@ -5,11 +5,12 @@
 *.pem
 *.key
 
-# Virtual environments
+# Virtual environments & dependencies
 .venv/
 backend/.venv/
 venv/
 env/
+node_modules/
 
 # Python caches and test artifacts
 __pycache__/
@@ -18,6 +19,13 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+test-results/
+coverage/
+
+# Duplicate generated ML artifacts (production model lives in backend/app/artifacts/)
+ML/artifacts/*.joblib
+ML/artifacts/*.json
+ML/artifacts/*.csv
 
 # OS and IDE files
 .DS_Store
