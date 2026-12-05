@@ -17,3 +17,4 @@ cryptography==44.0.2
 httpx2==2.16.2
 
 certifi
+python-dotenv
