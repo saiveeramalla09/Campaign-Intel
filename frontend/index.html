@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/tokens.css?v=12">
-  <link rel="stylesheet" href="assets/css/app.css?v=20">
+  <link rel="stylesheet" href="assets/css/tokens.css?v=21">
+  <link rel="stylesheet" href="assets/css/app.css?v=22">
   <script src="assets/vendor/chart.umd.min.js?v=12"></script>
-  <script type="module" src="assets/js/app.js?v=20"></script>
+  <script type="module" src="assets/js/app.js?v=22"></script>
 </head>
 <body>
   <div class="app-frame">
@@ -64,6 +64,12 @@
         </div>
         <button class="primary-button page-heading-cta" id="dash-new-campaign-btn" type="button">
           <span>+ New Campaign</span>
+        </button>
+        <button class="primary-button page-heading-cta" id="plan-go-customers-btn" type="button" hidden>
+          <span>Select in Customers</span>
+          <span class="button-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </span>
         </button>
       </section>
 
@@ -302,7 +308,15 @@
               <p class="eyebrow">Prediction complete</p>
               <h2 id="result-title">Campaign created</h2>
             </div>
-            <span class="result-status">Saved to database</span>
+            <div class="result-header-actions">
+              <span class="result-status">Saved to database</span>
+              <button class="primary-button result-next-btn" id="upload-go-plan" type="button">
+                <span>Go to Plan</span>
+                <span class="button-icon" aria-hidden="true">
+                  <svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                </span>
+              </button>
+            </div>
           </div>
           <div class="result-metrics" id="result-metrics"></div>
           <div class="warning-list" id="result-warnings"></div>
@@ -437,30 +451,26 @@
             </div>
           </div>
 
-          <section class="plan-subpanel" aria-labelledby="plan-scenarios-title">
-            <div class="section-heading-row">
-              <div>
-                <p class="eyebrow">Scenario comparison</p>
-                <h3 id="plan-scenarios-title">Contact volume trade-offs</h3>
-                <p class="section-description">Compare expected yield across 25%, 50%, 75%, and 100% contact volumes.</p>
+          <details class="plan-subpanel review-technical-details" aria-labelledby="plan-scenarios-title">
+            <summary id="plan-scenarios-title">Scenario comparison — Contact volume trade-offs (25% / 50% / 75% / 100%)</summary>
+            <div class="review-technical-body">
+              <div class="data-table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th class="col-num">Customers contacted</th>
+                      <th class="col-num">Expected subscriptions</th>
+                      <th class="col-num">Expected rate</th>
+                      <th class="col-num">Additional vs previous</th>
+                    </tr>
+                  </thead>
+                  <tbody id="plan-scenarios-body">
+                    <tr><td colspan="4" class="table-state">Calculate a plan to compare contact volumes.</td></tr>
+                  </tbody>
+                </table>
               </div>
             </div>
-            <div class="data-table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th class="col-num">Customers contacted</th>
-                    <th class="col-num">Expected subscriptions</th>
-                    <th class="col-num">Expected rate</th>
-                    <th class="col-num">Additional vs previous</th>
-                  </tr>
-                </thead>
-                <tbody id="plan-scenarios-body">
-                  <tr><td colspan="4" class="table-state">Calculate a plan to compare contact volumes.</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
+          </details>
 
           <section class="plan-subpanel" aria-labelledby="plan-shortlist-title">
             <div class="section-heading-row">
@@ -766,31 +776,40 @@
 
           <div class="review-overview-kpis" id="review-overview-kpis">
             <article class="review-kpi-card">
-              <span>Total uploaded customers</span>
-              <strong id="review-kpi-uploaded">—</strong>
-              <small>All records in active campaign</small>
-            </article>
-            <article class="review-kpi-card">
-              <span>Selected for contact</span>
-              <strong id="review-kpi-selected">—</strong>
-              <small id="review-kpi-selected-note">Current shortlist size</small>
-            </article>
-            <article class="review-kpi-card">
-              <span>Remaining outside shortlist</span>
-              <strong id="review-kpi-remaining">—</strong>
-              <small>Not scheduled for outreach</small>
+              <span>Target subscriptions</span>
+              <strong id="review-kpi-target">—</strong>
+              <small id="review-kpi-target-note">Campaign goal</small>
             </article>
             <article class="review-kpi-card is-accent">
               <span>Expected subscriptions (estimate)</span>
               <strong id="review-kpi-expected">—</strong>
-              <small>Sum of selected probabilities</small>
+              <small id="review-kpi-expected-note">Probability-based estimate</small>
             </article>
             <article class="review-kpi-card">
-              <span>Expected subscription rate</span>
-              <strong id="review-kpi-rate">—</strong>
-              <small>Estimated yield on shortlist</small>
+              <span>Planned customers</span>
+              <strong id="review-kpi-selected">—</strong>
+              <small id="review-kpi-selected-note">Current shortlist size</small>
+            </article>
+            <article class="review-kpi-card">
+              <span>Calling capacity</span>
+              <strong id="review-kpi-capacity">—</strong>
+              <small id="review-kpi-capacity-note">Team call budget</small>
             </article>
           </div>
+
+          <section class="review-progress-panel" id="review-progress-panel" aria-label="Campaign progress">
+            <div class="review-progress-head">
+              <h4>Campaign progress — Target vs. estimated subscriptions</h4>
+              <span class="context-badge" id="review-progress-badge">—</span>
+            </div>
+            <div class="review-progress-track">
+              <div class="review-progress-fill" id="review-target-progress-fill"></div>
+            </div>
+            <div class="review-progress-meta">
+              <span id="review-progress-summary">Set a target subscription goal on Plan to track progress.</span>
+              <span>Estimate based on predicted probabilities, not actual achieved subscriptions.</span>
+            </div>
+          </section>
 
           <p class="review-analytics-empty" id="review-analytics-empty" hidden>
             Select or upload a campaign to view campaign analytics charts.
@@ -817,51 +836,36 @@
               <article class="review-chart-card">
                 <div class="review-chart-header">
                   <div>
-                    <h4>Customer priority distribution (P1–P4)</h4>
-                    <p>Counts across predicted priority bands for all uploaded customers.</p>
+                    <h4>Customer prioritization (P1–P4)</h4>
+                    <p>Distribution across priority bands for all uploaded customers.</p>
                   </div>
                 </div>
                 <div class="review-chart-canvas-wrap">
                   <canvas id="review-priority-chart" aria-label="Priority band distribution bar chart"></canvas>
                 </div>
                 <p class="review-chart-note">
-                  Tied probabilities share the same band, so actual P1–P4 percentages may differ from nominal 10%, 20%, 30%, and 40% splits.
+                  Tied probabilities share the same band, so actual P1–P4 splits reflect model score ties.
                 </p>
               </article>
 
               <article class="review-chart-card">
                 <div class="review-chart-header">
                   <div>
-                    <h4>Predicted probability distribution</h4>
-                    <p>Histogram of customer subscription probabilities from low to high.</p>
+                    <h4>Employee workload</h4>
+                    <p id="review-employee-subtitle">Assigned customers and P1–P4 breakdown per employee.</p>
                   </div>
                 </div>
-                <div class="review-chart-canvas-wrap">
-                  <canvas id="review-probability-chart" aria-label="Predicted probability histogram"></canvas>
+                <div class="review-chart-empty" id="review-employee-empty">
+                  Not distributed yet. Go to Distribution.
+                </div>
+                <div class="review-chart-canvas-wrap" id="review-employee-canvas-wrap" hidden>
+                  <canvas id="review-employee-chart" aria-label="Employee workload distribution stacked bar chart"></canvas>
                 </div>
                 <p class="review-chart-note">
-                  Shows how many uploaded customers fall into low, medium, and high predicted probability ranges.
+                  Shows assigned customer counts only; actual call outcomes are not tracked.
                 </p>
               </article>
             </div>
-
-            <article class="review-chart-card review-chart-wide">
-              <div class="review-chart-header">
-                <div>
-                  <h4>Employee workload distribution</h4>
-                  <p id="review-employee-subtitle">Assigned customers and P1–P4 breakdown per employee.</p>
-                </div>
-              </div>
-              <div class="review-chart-empty" id="review-employee-empty">
-                Not distributed yet. Go to Distribution.
-              </div>
-              <div class="review-chart-canvas-wrap is-compact" id="review-employee-canvas-wrap" hidden>
-                <canvas id="review-employee-chart" aria-label="Employee workload distribution stacked bar chart"></canvas>
-              </div>
-              <p class="review-chart-note">
-                Saved with the active campaign in MySQL.
-              </p>
-            </article>
           </div>
         </section>
 
@@ -943,54 +947,51 @@
           </div>
         </section>
 
-        <section class="panel review-model-panel" aria-labelledby="review-model-title">
-          <div class="review-panel-heading">
-            <div>
-              <p class="eyebrow">Model evaluation</p>
-              <h3 id="review-model-title">Prediction model performance</h3>
-              <p class="section-description" id="review-model-description">Loading model evaluation from the connected API.</p>
-            </div>
-            <span class="context-badge" id="review-model-version">Model —</span>
-          </div>
-          <div class="review-metrics-grid" id="review-metrics-grid">
-            <div class="review-metric-card review-metric"><span>Model status</span><strong>Loading…</strong></div>
-          </div>
-          <p class="review-muted-caption" id="review-testset-note">Metrics refer to the held-out model test set, not the selected campaign's real-world results.</p>
-
-          <details class="review-technical-details" id="review-technical-details">
-            <summary>Secondary metrics, 14 input features, model metadata &amp; limitations</summary>
-            <div class="review-technical-body">
-              <div class="review-secondary-metrics-grid" id="review-secondary-metrics-grid"></div>
-              <div class="review-metric-guide">
-                <article><strong>ROC-AUC</strong><p>Measures how well the model ranks positive cases above negative cases across classification thresholds.</p></article>
-                <article><strong>PR-AUC</strong><p>Summarizes the precision–recall trade-off and is useful when positive outcomes are relatively uncommon.</p></article>
-                <article><strong>Brier score</strong><p>Measures probability prediction error. Lower is better; it complements ranking metrics when reviewing predicted probabilities.</p></article>
+        <details class="panel review-technical-details" id="review-technical-details">
+          <summary>Technical model evaluation (offline reference for project audit)</summary>
+          <div class="review-technical-body">
+            <div class="review-panel-heading">
+              <div>
+                <p class="eyebrow">Offline model evaluation</p>
+                <h3 id="review-model-title">Held-out test set metrics</h3>
+                <p class="section-description" id="review-model-description">Loading model evaluation from the connected API.</p>
               </div>
-              <div class="review-features-block">
-                <div class="review-model-meta">
-                  <article class="review-meta-item"><span>Model name</span><strong id="review-meta-name">—</strong></article>
-                  <article class="review-meta-item"><span>Version</span><strong id="review-meta-version">—</strong></article>
-                  <article class="review-meta-item"><span>Input features</span><strong id="review-meta-features">—</strong></article>
-                  <article class="review-meta-item"><span>Predicts</span><strong id="review-meta-target">—</strong></article>
-                </div>
-                <div>
-                  <p class="eyebrow">Model inputs</p>
-                  <h4 id="review-features-heading">Features used for prediction</h4>
-                </div>
-                <div class="review-feature-list" id="review-feature-list"><span class="feature-chip">Loading features…</span></div>
-              </div>
-              <aside class="review-integrity-note">
-                <strong>Model transparency and important limitations</strong>
-                <ul class="review-limitations-list">
-                  <li>The model predicts term-deposit subscription probability, not whether a customer answers a phone call.</li>
-                  <li>All evaluation metrics (Accuracy, Precision, Recall, F1, ROC-AUC, PR-AUC, Brier score) come from a held-out evaluation dataset.</li>
-                  <li>Predicted subscriptions are statistical estimates, not guaranteed campaign outcomes.</li>
-                  <li>Held-out model performance metrics are not live campaign results; actual call outcomes are not recorded in the backend.</li>
-                </ul>
-              </aside>
+              <span class="context-badge" id="review-model-version">Model —</span>
             </div>
-          </details>
-        </section>
+            <div class="review-metrics-grid" id="review-metrics-grid">
+              <div class="review-metric-card review-metric"><span>Model status</span><strong>Loading…</strong></div>
+            </div>
+            <p class="review-muted-caption" id="review-testset-note">Metrics refer to the held-out model test set, not the selected campaign's real-world results.</p>
+            <div class="review-secondary-metrics-grid" id="review-secondary-metrics-grid"></div>
+            <div class="review-metric-guide">
+              <article><strong>ROC-AUC</strong><p>Measures how well the model ranks positive cases above negative cases across classification thresholds.</p></article>
+              <article><strong>PR-AUC</strong><p>Summarizes the precision–recall trade-off and is useful when positive outcomes are relatively uncommon.</p></article>
+              <article><strong>Brier score</strong><p>Measures probability prediction error. Lower is better; it complements ranking metrics when reviewing predicted probabilities.</p></article>
+            </div>
+            <div class="review-features-block">
+              <div class="review-model-meta">
+                <article class="review-meta-item"><span>Model name</span><strong id="review-meta-name">—</strong></article>
+                <article class="review-meta-item"><span>Version</span><strong id="review-meta-version">—</strong></article>
+                <article class="review-meta-item"><span>Input features</span><strong id="review-meta-features">—</strong></article>
+                <article class="review-meta-item"><span>Predicts</span><strong id="review-meta-target">—</strong></article>
+              </div>
+              <div>
+                <p class="eyebrow">Model inputs</p>
+                <h4 id="review-features-heading">Features used for prediction</h4>
+              </div>
+              <div class="review-feature-list" id="review-feature-list"><span class="feature-chip">Loading features…</span></div>
+            </div>
+            <aside class="review-integrity-note">
+              <strong>Model transparency and important limitations</strong>
+              <ul class="review-limitations-list">
+                <li>The model predicts term-deposit subscription probability, not whether a customer answers a phone call.</li>
+                <li>All evaluation metrics (Accuracy, Precision, Recall, F1, ROC-AUC, PR-AUC, Brier score) come from a held-out evaluation dataset.</li>
+                <li>Predicted subscriptions are statistical estimates, not guaranteed campaign outcomes.</li>
+                <li>Held-out model performance metrics are not live campaign results; actual call outcomes are not recorded in the backend.</li>
+              </ul>
+            </aside>
+          </div>
+        </details>
       </section>
 
       <footer class="page-footer">

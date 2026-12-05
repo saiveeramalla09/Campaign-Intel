@@ -1,11 +1,11 @@
-import { api } from "./api.js?v=20";
+import { api } from "./api.js?v=22";
 import {
   state,
   getActiveCampaign,
   loadAllCampaignCustomers,
   resetDerivedCampaignData
-} from "./state.js?v=20";
-import { selectCampaign, loadCampaigns } from "./campaigns.js?v=20";
+} from "./state.js?v=22";
+import { selectCampaign, loadCampaigns } from "./campaigns.js?v=22";
 import {
   byId,
   showToast,
@@ -14,7 +14,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=20";
+} from "./ui.js?v=22";
 
 const PRIORITY_DEFINITIONS = [
   { band: "P1", label: "Highest propensity tier" },

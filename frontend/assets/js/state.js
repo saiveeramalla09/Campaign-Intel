@@ -1,4 +1,4 @@
-import { api } from "./api.js?v=20";
+import { api } from "./api.js?v=22";
 
 /**
  * Shared frontend state for CampaignIntel.
@@ -63,13 +63,13 @@ export function applyWorkspaceData(campaignId, workspace) {
   state.employees = Array.isArray(data.employees) ? data.employees : [];
   state.employeeAssignments = Array.isArray(data.assignments)
     ? data.assignments.map((item) => ({
-        employee_id: item.employee_id,
-        name: item.name,
-        display_order: item.display_order,
-        customers: Array.isArray(item.customers) ? item.customers : [],
-        counts: item.counts || { P1: 0, P2: 0, P3: 0, P4: 0 },
-        expectedSubscriptions: Number(item.expected_subscriptions) || 0
-      }))
+      employee_id: item.employee_id,
+      name: item.name,
+      display_order: item.display_order,
+      customers: Array.isArray(item.customers) ? item.customers : [],
+      counts: item.counts || { P1: 0, P2: 0, P3: 0, P4: 0 },
+      expectedSubscriptions: Number(item.expected_subscriptions) || 0
+    }))
     : [];
 
   state.selectedCustomers.clear();
@@ -117,6 +117,8 @@ export async function loadAllCampaignCustomers(campaignId) {
       if (Array.isArray(page.customers)) rows.push(...page.customers);
     });
   }
+
+  if (String(state.selectedCampaignId) !== String(campaignId)) return [];
 
   state.planCustomers = rows.sort((a, b) => Number(a.rank) - Number(b.rank));
   state.planCampaignId = campaignId;

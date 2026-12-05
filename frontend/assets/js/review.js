@@ -1,6 +1,6 @@
-import { api } from "./api.js?v=20";
-import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js?v=20";
-import { selectCampaign, loadCampaigns } from "./campaigns.js?v=20";
+import { api } from "./api.js?v=22";
+import { state, getActiveCampaign, resetDerivedCampaignData, loadAllCampaignCustomers } from "./state.js?v=22";
+import { selectCampaign, loadCampaigns } from "./campaigns.js?v=22";
 import {
   byId,
   showToast,
@@ -9,16 +9,15 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=20";
+} from "./ui.js?v=22";
 import {
   calculateCampaignSummary,
   createCumulativeChart,
   createEmployeeWorkloadChart,
   createPriorityChart,
-  createProbabilityChart,
   destroyAllReviewCharts,
   destroyChart
-} from "./reviewCharts.js?v=20";
+} from "./reviewCharts.js?v=22";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 let onCampaignSelectCallback = () => {};
@@ -103,32 +102,72 @@ function setPriorityDisplayEmpty(statusText = "—") {
 }
 
 function renderCampaignOverviewKPIs(campaign) {
+  const targetSubs = state.campaignPlan?.target_subscriptions;
+  const capacity = state.campaignPlan?.calling_capacity;
+  const progressFill = byId("review-target-progress-fill");
+  const progressBadge = byId("review-progress-badge");
+  const progressSummary = byId("review-progress-summary");
+
   if (!campaign) {
     byId("review-analytics-badge").textContent = "No campaign";
-    byId("review-kpi-uploaded").textContent = "—";
+    byId("review-kpi-target").textContent = "—";
+    byId("review-kpi-target-note").textContent = "Campaign goal";
+    byId("review-kpi-expected").textContent = "—";
+    byId("review-kpi-expected-note").textContent = "Probability-based estimate";
     byId("review-kpi-selected").textContent = "—";
     byId("review-kpi-selected-note").textContent = "No campaign selected";
-    byId("review-kpi-remaining").textContent = "—";
-    byId("review-kpi-expected").textContent = "—";
-    byId("review-kpi-rate").textContent = "—";
+    byId("review-kpi-capacity").textContent = "—";
+    byId("review-kpi-capacity-note").textContent = "Team call budget";
+    if (progressFill) progressFill.style.width = "0%";
+    if (progressBadge) progressBadge.textContent = "—";
+    if (progressSummary) progressSummary.textContent = "Select a campaign to review plan progress.";
     return;
   }
 
   const summary = calculateCampaignSummary(campaign.total_customers, state.plannedCustomers);
   byId("review-analytics-badge").textContent = `Campaign #${campaign.id}`;
-  byId("review-kpi-uploaded").textContent = formatNumber(summary.totalUploaded);
+
+  byId("review-kpi-target").textContent = targetSubs ? formatNumber(targetSubs) : "Not set";
+  byId("review-kpi-target-note").textContent = targetSubs
+    ? "Subscription goal"
+    : "Set target on Plan";
+
+  byId("review-kpi-expected").textContent = summary.selectedForContact > 0
+    ? summary.expectedSubscriptions.toFixed(2)
+    : "0.00";
+  byId("review-kpi-expected-note").textContent = summary.selectedForContact > 0
+    ? `${summary.expectedSubscriptionRate.toFixed(1)}% estimated rate`
+    : "Probability-based estimate";
+
   byId("review-kpi-selected").textContent = formatNumber(summary.selectedForContact);
   byId("review-kpi-selected-note").textContent = summary.selectedForContact > 0
-    ? (state.shortlistSource === "manual" ? "Manual shortlist (saved)" : "Ranked shortlist (saved)")
-    : "No shortlist selected yet";
-  byId("review-kpi-remaining").textContent = formatNumber(summary.remainingOutsideShortlist);
+    ? `${state.shortlistSource === "manual" ? "Manual" : "Ranked"} shortlist (${formatNumber(summary.totalUploaded)} total)`
+    : `0 of ${formatNumber(summary.totalUploaded)} uploaded`;
 
-  if (summary.selectedForContact > 0) {
-    byId("review-kpi-expected").textContent = summary.expectedSubscriptions.toFixed(2);
-    byId("review-kpi-rate").textContent = `${summary.expectedSubscriptionRate.toFixed(2)}%`;
-  } else {
-    byId("review-kpi-expected").textContent = "0.00";
-    byId("review-kpi-rate").textContent = "0.00%";
+  byId("review-kpi-capacity").textContent = capacity ? formatNumber(capacity) : "Not set";
+  byId("review-kpi-capacity-note").textContent = capacity && summary.selectedForContact > 0
+    ? `${formatNumber(summary.selectedForContact)} / ${formatNumber(capacity)} planned`
+    : "Team call budget";
+
+  if (progressFill && progressBadge && progressSummary) {
+    if (targetSubs && targetSubs > 0) {
+      const ratio = (summary.expectedSubscriptions / targetSubs) * 100;
+      progressFill.style.width = `${Math.min(100, Math.max(0, ratio)).toFixed(1)}%`;
+      progressBadge.textContent = summary.expectedSubscriptions >= targetSubs
+        ? `${ratio.toFixed(0)}% of target`
+        : `${ratio.toFixed(0)}% of target`;
+      progressSummary.textContent =
+        `Estimated ${summary.expectedSubscriptions.toFixed(2)} subscriptions against target of ${formatNumber(targetSubs)} across ${formatNumber(summary.selectedForContact)} planned contacts.`;
+    } else if (summary.selectedForContact > 0) {
+      progressFill.style.width = "0%";
+      progressBadge.textContent = "No target set";
+      progressSummary.textContent =
+        `Estimated ${summary.expectedSubscriptions.toFixed(2)} subscriptions from ${formatNumber(summary.selectedForContact)} selected customers. Set a target on Plan to compare.`;
+    } else {
+      progressFill.style.width = "0%";
+      progressBadge.textContent = "Not planned";
+      progressSummary.textContent = "Create a contact plan on Plan or select customers on Customers to compare progress.";
+    }
   }
 
   if (summary.selectedForContact > 0 && state.shortlistSource === "manual") {
@@ -201,7 +240,6 @@ async function loadReviewPriorityDistribution(campaign) {
     if (customers.length > 0) {
       createCumulativeChart(byId("review-cumulative-chart"), customers, state.plannedCustomers.length);
       createPriorityChart(byId("review-priority-chart"), customers);
-      createProbabilityChart(byId("review-probability-chart"), customers);
       renderEmployeeWorkloadSection(campaign);
     } else {
       destroyAllReviewCharts();

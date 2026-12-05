@@ -1,5 +1,5 @@
-import { api } from "./api.js?v=20";
-import { state, getActiveCampaign, applyWorkspaceData } from "./state.js?v=20";
+import { api } from "./api.js?v=22";
+import { state, getActiveCampaign, applyWorkspaceData } from "./state.js?v=22";
 import {
   byId,
   showToast,
@@ -7,7 +7,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=20";
+} from "./ui.js?v=22";
 
 const BANDS = ["P1", "P2", "P3", "P4"];
 const CSV_HEADERS = [

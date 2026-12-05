@@ -1,5 +1,5 @@
-import { api } from "./api.js?v=20";
-import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js?v=20";
+import { api } from "./api.js?v=22";
+import { state, setSelectedCampaignId, resetDerivedCampaignData } from "./state.js?v=22";
 import {
   byId,
   showToast,
@@ -8,10 +8,11 @@ import {
   formatNumber,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=20";
+} from "./ui.js?v=22";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 let onCampaignSelectCallback = () => {};
+let onNavigateCallback = () => {};
 
 export function renderSelectedCampaignSummary(campaign) {
   byId("selected-campaign-name").textContent = campaignDisplayName(campaign);
@@ -289,11 +290,15 @@ function setupFileDrop() {
   });
 }
 
-export function initCampaigns({ onCampaignSelect } = {}) {
+export function initCampaigns({ onCampaignSelect, onNavigate } = {}) {
   if (typeof onCampaignSelect === "function") {
     onCampaignSelectCallback = onCampaignSelect;
+  }
+  if (typeof onNavigate === "function") {
+    onNavigateCallback = onNavigate;
   }
 
   setupFileDrop();
   byId("campaign-upload-form").addEventListener("submit", handleUploadSubmit);
+  byId("upload-go-plan").addEventListener("click", () => onNavigateCallback("plan"));
 }

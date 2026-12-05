@@ -1,50 +1,51 @@
 :root {
   color-scheme: light;
 
-  /* Deep Navy & Banking Emerald design tokens */
-  --paper: #f5f7fa;
-  --paper-deep: #eef2f6;
+  /* Restrained Banking & Sage-Emerald design tokens */
+  --paper: #f7f8f5;
+  --paper-deep: #edf2ee;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-muted: #eef2f6;
+  --surface-muted: #f3f6f3;
 
-  --ink: #081c2d;
-  --ink-soft: #475569;
-  --muted: #7c8792;
+  --ink: #26332e;
+  --ink-soft: #4e5a53;
+  --muted: #758078;
 
   /* Borders */
-  --rule: #e2e8f0;
-  --rule-strong: #cbd5e1;
-  --rule-dark: #cbd5e1;
+  --rule: #e6ebe6;
+  --rule-strong: #d2dcd2;
+  --rule-dark: #d2dcd2;
 
   /* Brand & semantic accents */
-  --navy: #081c2d;
-  --emerald: #1f7a63;
-  --emerald-hover: #165b49;
-  --emerald-tint: #e8f5f1;
+  --navy: #26332e;
+  --emerald: #397a62;
+  --emerald-hover: #2c624e;
+  --emerald-tint: #e7efe8;
+  --teal: #6b9b91;
   --blue-info: #e0f2fe;
   --blue-info-ink: #075985;
 
-  --blue: #1f7a63;
-  --blue-deep: #081c2d;
+  --blue: #397a62;
+  --blue-deep: #26332e;
   --amber: #d97706;
   --amber-ink: #92400e;
   --amber-pale: #fef3c7;
   --amber-rule: #fde68a;
-  --green: #1f7a63;
-  --green-pale: #e8f5f1;
+  --green: #397a62;
+  --green-pale: #e7efe8;
   --red: #b42318;
   --red-pale: #fef2f2;
 
   /* Priority bands (P1-P4) */
-  --p1-bg: #e8f5f1;
-  --p1-fg: #165b49;
+  --p1-bg: #e7efe8;
+  --p1-fg: #2c624e;
   --p2-bg: #e0f2fe;
   --p2-fg: #075985;
   --p3-bg: #fef3c7;
   --p3-fg: #92400e;
-  --p4-bg: #f1f5f9;
-  --p4-fg: #475569;
+  --p4-bg: #f1f5f3;
+  --p4-fg: #4e5a53;
 
   /* Typography */
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

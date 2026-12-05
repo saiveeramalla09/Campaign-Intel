@@ -9,6 +9,8 @@ The connection is configured through the environment variable DATABASE_URL:
 import os
 from pathlib import Path
 
+import certifi
+
 import pandas as pd
 from dotenv import load_dotenv
 from sqlalchemy import (
@@ -36,6 +38,8 @@ load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv()
 
 
+
+
 # =====================================================================
 # 1. CONNECTION
 # =====================================================================
@@ -56,11 +60,14 @@ def _normalize_database_url(raw_url: str) -> str:
         "(use mysql+pymysql://user:password@host:3306/campaignintel)."
     )
 
-
 DATABASE_URL = _normalize_database_url(os.getenv("DATABASE_URL", ""))
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)   # pre_ping: reconnect if the DB connection timed out
-name = engine.dialect.name                                  # "mysql" (or "sqlite" in isolated unit tests)
 
+connect_args = {}
+if os.getenv("DB_SSL", "").lower() == "true" or "tidbcloud.com" in DATABASE_URL:
+    connect_args = {"ssl": {"ca": certifi.where()}}
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300, connect_args=connect_args)                                # "mysql" (or "sqlite" in isolated unit tests)
+name = engine.dialect.name
 
 # =====================================================================
 # 2. TABLES

@@ -1,11 +1,11 @@
-import { api } from "./api.js?v=20";
+import { api } from "./api.js?v=22";
 import {
   state,
   CUSTOMER_PAGE_SIZE,
   getActiveCampaign,
   loadAllCampaignCustomers,
   applyWorkspaceData
-} from "./state.js?v=20";
+} from "./state.js?v=22";
 import {
   byId,
   showToast,
@@ -13,7 +13,7 @@ import {
   probabilityOf,
   campaignDisplayName,
   renderTableMessage
-} from "./ui.js?v=20";
+} from "./ui.js?v=22";
 
 let onNavigateCallback = () => {};
 let activeBulkRatio = null;

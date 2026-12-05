@@ -1,4 +1,4 @@
-import { probabilityOf } from "./ui.js?v=20";
+import { probabilityOf } from "./ui.js?v=22";
 
 /**
  * reviewCharts.js
@@ -186,7 +186,7 @@ export function createPriorityChart(canvas, customers) {
         {
           label: "Customers",
           data: values,
-          backgroundColor: ["#1f7a63", "#0284c7", "#d97706", "#9aa3a8"],
+          backgroundColor: ["#397a62", "#0284c7", "#d97706", "#9aa39c"],
           borderRadius: 4,
           maxBarThickness: 56
         }
@@ -343,13 +343,13 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
     {
       label: "Cumulative expected subscriptions",
       data: curve.expectedSubscriptions,
-      borderColor: "#1f7a63",
-      backgroundColor: "rgba(31, 122, 99, 0.09)",
+      borderColor: "#397a62",
+      backgroundColor: "rgba(57, 122, 98, 0.10)",
       fill: true,
       borderWidth: 2,
       pointRadius: totalCustomers <= 25 ? 3 : 0,
       pointHoverRadius: 6,
-      pointHoverBackgroundColor: "#1f7a63",
+      pointHoverBackgroundColor: "#397a62",
       pointHoverBorderColor: "#ffffff",
       pointHoverBorderWidth: 2,
       tension: 0.15
@@ -366,12 +366,12 @@ export function createCumulativeChart(canvas, customers, shortlistSize) {
     datasets.push({
       label: `Current shortlist (${activeShortlist} customers)`,
       data: markerData,
-      borderColor: "#081c2d",
-      backgroundColor: "#081c2d",
+      borderColor: "#26332e",
+      backgroundColor: "#26332e",
       pointRadius: 7,
       pointHitRadius: 18,
       pointHoverRadius: 11,
-      pointHoverBackgroundColor: "#081c2d",
+      pointHoverBackgroundColor: "#26332e",
       pointHoverBorderColor: "#ffffff",
       pointHoverBorderWidth: 2,
       showLine: false
@@ -508,10 +508,10 @@ export function createEmployeeWorkloadChart(canvas, assignments) {
     data: {
       labels: employeeNames,
       datasets: [
-        { label: "P1", data: p1Counts, backgroundColor: "#1f7a63" },
+        { label: "P1", data: p1Counts, backgroundColor: "#397a62" },
         { label: "P2", data: p2Counts, backgroundColor: "#0284c7" },
         { label: "P3", data: p3Counts, backgroundColor: "#d97706" },
-        { label: "P4", data: p4Counts, backgroundColor: "#9aa3a8" }
+        { label: "P4", data: p4Counts, backgroundColor: "#9aa39c" }
       ]
     },
     options: {

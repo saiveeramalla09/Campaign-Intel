@@ -15,3 +15,5 @@ cryptography==44.0.2
 
 # only needed to run test_api.py
 httpx2==2.16.2
+
+certifi

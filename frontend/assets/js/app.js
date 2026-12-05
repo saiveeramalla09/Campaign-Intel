@@ -1,18 +1,18 @@
-import { API_BASE_URL } from "./api.js?v=20";
-import { state, getActiveCampaign, resetDerivedCampaignData, loadCampaignWorkspace } from "./state.js?v=20";
-import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=20";
+import { API_BASE_URL } from "./api.js?v=22";
+import { state, getActiveCampaign, resetDerivedCampaignData, loadCampaignWorkspace } from "./state.js?v=22";
+import { byId, showToast, campaignDisplayName, renderTableMessage } from "./ui.js?v=22";
 import {
   initCampaigns,
   loadCampaigns,
   loadSystemStatus,
   selectCampaign,
   renderSelectedCampaignSummary
-} from "./campaigns.js?v=20";
-import { initDashboard, loadDashboard } from "./dashboard.js?v=20";
-import { initCustomers, loadCustomers } from "./customers.js?v=20";
-import { initPlanner, loadPlanData } from "./planner.js?v=20";
-import { initDistribution, refreshDistributionView } from "./distribution.js?v=20";
-import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=20";
+} from "./campaigns.js?v=22";
+import { initDashboard, loadDashboard } from "./dashboard.js?v=22";
+import { initCustomers, loadCustomers } from "./customers.js?v=22";
+import { initPlanner, loadPlanData } from "./planner.js?v=22";
+import { initDistribution, refreshDistributionView } from "./distribution.js?v=22";
+import { initReview, loadReview, renderReviewCampaign, renderReviewHistory } from "./review.js?v=22";
 
 const VIEW_META = {
   dashboard: {
@@ -79,6 +79,7 @@ async function showSection(section) {
   });
 
   byId("dash-new-campaign-btn").hidden = target !== "dashboard";
+  byId("plan-go-customers-btn").hidden = target !== "plan";
   byId("page-title").textContent = VIEW_META[target].title;
   byId("page-description").textContent = VIEW_META[target].description;
 
@@ -153,8 +154,9 @@ async function init() {
 
   setupNavigation();
   byId("dash-new-campaign-btn").addEventListener("click", () => showSection("campaigns"));
+  byId("plan-go-customers-btn").addEventListener("click", () => showSection("customers"));
   initDashboard({ onNavigate: showSection, onCampaignSelect: handleActiveCampaignChanged });
-  initCampaigns({ onCampaignSelect: handleActiveCampaignChanged });
+  initCampaigns({ onCampaignSelect: handleActiveCampaignChanged, onNavigate: showSection });
   initCustomers({ onNavigate: showSection });
   initPlanner();
   initDistribution({ onNavigate: showSection });
