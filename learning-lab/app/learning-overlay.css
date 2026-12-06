@@ -1,0 +1,885 @@
+/* ==========================================================================
+   CampaignIntel Learning Lab — Minimal Light-Themed 3D World & Top Bar
+   ========================================================================== */
+
+body.ll-has-bar {
+  padding-top: 46px !important;
+}
+
+/* ---------- Compact Top Learning Bar ---------- */
+.ll-top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46px;
+  z-index: 9980;
+  background: #ffffff;
+  border-bottom: 1px solid #dbe2ea;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  gap: 12px;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12.5px;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.06);
+}
+
+.ll-bar-left,
+.ll-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ll-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: #081c2d;
+}
+
+.ll-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1f7a63;
+}
+
+.ll-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #bbf7d0;
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.ll-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  color: #334155;
+  font-weight: 500;
+}
+
+.ll-switch input {
+  accent-color: #1f7a63;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.ll-select {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 12px;
+  outline: none;
+}
+
+.ll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.ll-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.ll-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ll-btn-primary {
+  background: #081c2d;
+  border-color: #081c2d;
+  color: #ffffff;
+}
+
+.ll-btn-primary:hover {
+  background: #12314b;
+}
+
+.ll-btn-emerald {
+  background: #1f7a63;
+  border-color: #1f7a63;
+  color: #ffffff;
+}
+
+.ll-btn-emerald:hover {
+  background: #17614e;
+}
+
+/* ---------- Full-Viewport 3D Execution World ---------- */
+.ll3d-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9995;
+  background: #f4f6f9;
+  display: none;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #0f172a;
+}
+
+.ll3d-overlay.is-open {
+  display: block;
+}
+
+.ll3d-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.ll3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* Projected 3D node labels */
+.ll3d-node-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+  z-index: 4;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ll3d-node-label.is-active {
+  border-color: #1f7a63;
+  box-shadow: 0 4px 14px rgba(31, 122, 99, 0.22);
+}
+
+.ll3d-label-layer {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1f7a63;
+  letter-spacing: 0.04em;
+}
+
+/* Top HUD bar inside 3D World */
+.ll3d-hud-top {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.ll3d-hud-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  border: 1px solid #dbe2ea;
+  border-radius: 12px;
+  padding: 7px 12px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+.ll3d-op-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #081c2d;
+}
+
+.ll3d-stage-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+
+.ll3d-segmented {
+  display: inline-flex;
+  background: #f1f5f9;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.ll3d-seg-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ll3d-seg-btn.is-active {
+  background: #ffffff;
+  color: #081c2d;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+/* Crosshair when pointer locked */
+.ll3d-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  border: 2px solid #081c2d;
+  background: rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  z-index: 8;
+  display: none;
+}
+
+.ll3d-crosshair.is-visible {
+  display: block;
+}
+
+/* Bottom-left minimal controls guide */
+.ll3d-controls-guide {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 10;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  border: 1px solid #dbe2ea;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  color: #334155;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  pointer-events: none;
+}
+
+.ll3d-controls-guide kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-family: "DM Mono", monospace;
+  font-size: 10.5px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  color: #0f172a;
+}
+
+/* Proximity / Active Stage minimal floating banner */
+.ll3d-proximity-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(560px, calc(100vw - 40px));
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid #dbe2ea;
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ll3d-proximity-bar.is-visible {
+  display: flex;
+}
+
+.ll3d-prox-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #081c2d;
+}
+
+.ll3d-prox-desc {
+  font-size: 11.8px;
+  color: #475569;
+}
+
+.ll3d-prox-next {
+  font-size: 11px;
+  color: #1f7a63;
+  font-weight: 600;
+}
+
+/* Compact Info Panel (Node or Connection) */
+.ll3d-info-panel {
+  position: absolute;
+  right: 16px;
+  top: 72px;
+  width: min(390px, calc(100vw - 32px));
+  z-index: 12;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(10px);
+  border: 1px solid #dbe2ea;
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ll3d-info-panel.is-open {
+  display: flex;
+}
+
+.ll3d-info-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ll3d-info-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1f7a63;
+}
+
+.ll3d-info-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #081c2d;
+  margin-top: 2px;
+}
+
+.ll3d-info-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.ll3d-info-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ll3d-kv-row {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.ll3d-kv-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.ll3d-kv-val {
+  font-size: 11.8px;
+  color: #0f172a;
+  line-height: 1.4;
+}
+
+.ll3d-info-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Optional Source Code Inspector Modal */
+.ll3d-code-modal {
+  position: fixed;
+  inset: 52px 16px 24px 16px;
+  max-width: 840px;
+  margin: 0 auto;
+  z-index: 9999;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ll3d-code-modal.is-open {
+  display: flex;
+}
+
+.ll3d-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  gap: 10px;
+}
+
+.ll3d-code-path {
+  font-family: "DM Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: #081c2d;
+}
+
+.ll3d-code-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.ll3d-code-pre {
+  margin: 0;
+  padding: 10px 0;
+  flex: 1;
+  overflow: auto;
+  font-family: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #1e293b;
+  background: #ffffff;
+}
+
+.ll3d-code-line {
+  display: flex;
+  padding: 0 14px;
+}
+
+.ll3d-code-line.is-highlight {
+  background: #ecfdf5;
+  border-left: 3px solid #1f7a63;
+  padding-left: 11px;
+}
+
+.ll3d-line-no {
+  width: 42px;
+  flex-shrink: 0;
+  color: #94a3b8;
+  user-select: none;
+}
+
+.ll3d-line-text {
+  white-space: pre;
+}
+
+/* ---------- Session Summary Button & Full-Screen Document Overlay ---------- */
+.ll3d-summary-btn {
+  position: relative;
+}
+
+.ll3d-summary-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #1f7a63;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ll3d-summary-badge[hidden] {
+  display: none;
+}
+
+.ll-summary-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+  background: #f8fafc;
+  color: #0f172a;
+  display: none;
+  flex-direction: column;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.ll-summary-overlay.is-open {
+  display: flex;
+}
+
+.ll-summary-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #dbe2ea;
+  gap: 12px;
+}
+
+.ll-summary-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ll-summary-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ll-summary-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px clamp(16px, 3vw, 36px) 56px;
+}
+
+.ll-summary-doc {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.ll-summary-doc *,
+.ll-summary-doc *::before,
+.ll-summary-doc *::after {
+  box-sizing: border-box;
+}
+
+.ll-summary-section {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.ll-summary-header {
+  width: 100%;
+  background: linear-gradient(135deg, #ffffff 0%, #f5f9f7 100%);
+  border: 1px solid #dbe2ea;
+  border-radius: 14px;
+  padding: 20px 24px;
+}
+
+.ll-summary-header h2 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #081c2d;
+}
+
+.ll-summary-sub {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-family: "DM Mono", monospace;
+  color: #1f7a63;
+}
+
+.ll-summary-overview {
+  margin: 0;
+  max-width: 82ch;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #334155;
+}
+
+.ll-progress-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.ll-progress-metrics {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ll-summary-section-title {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #081c2d;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 6px;
+}
+
+/* Visual Execution Journey */
+.ll-journey-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ll-journey-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ll-journey-node.is-explored {
+  border-color: #1f7a63;
+  background: #f0fdf4;
+}
+
+.ll-journey-node.is-selected {
+  border-color: #081c2d;
+  box-shadow: 0 0 0 2px rgba(8, 28, 45, 0.14);
+}
+
+.ll-journey-arrow {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.ll-stage-detail-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ll-stage-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ll-stage-detail-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 700px) {
+  .ll-stage-detail-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Numbered Walkthrough */
+.ll-walk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ll-walk-item {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  padding: 11px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.ll-walk-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #eef2f6;
+  color: #081c2d;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ll-walk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.ll-walk-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #081c2d;
+}
+
+.ll-boundary-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.ll-boundary-tag.is-http {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.ll-boundary-tag.is-ml {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
+
+.ll-boundary-tag.is-db {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.ll-walk-desc {
+  margin: 0;
+  max-width: 80ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+/* Key Takeaways (2-column responsive grid) */
+.ll-takeaways-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 13.2px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.ll-takeaways-list li {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #1f7a63;
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+
+/* Expandable Reviewer Questions (2-column responsive grid) */
+.ll-qa-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .ll-takeaways-list,
+  .ll-qa-list {
+    grid-template-columns: 1fr;
+  }
+
+  .ll-summary-section,
+  .ll-summary-header {
+    padding: 16px;
+  }
+}
+
+.ll-qa-item {
+  background: #f8fafc;
+  border: 1px solid #dbe2ea;
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+
+.ll-qa-item summary {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #081c2d;
+  cursor: pointer;
+}
+
+.ll-qa-answer {
+  margin: 8px 0 2px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #334155;
+}
