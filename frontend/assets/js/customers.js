@@ -139,18 +139,24 @@ async function handleBulkSelect(ratio) {
   if (!campaign || !select) return;
 
   select.disabled = true;
+  let dropdownTotal = state.customerTotal;
 
   try {
     const allCustomers = await loadAllCampaignCustomers(campaign.id);
     if (String(getActiveCampaign()?.id) !== String(campaign.id)) return;
 
-    const total = allCustomers.length;
+    const filters = getActiveFilterState();
+    const pool = isCampaignWideMode(filters)
+      ? filterAndSortCustomers(allCustomers, filters)
+      : allCustomers;
+
+    dropdownTotal = pool.length;
     const targetCount = ratio === 1
-      ? total
-      : Math.min(total, Math.max(1, Math.round(total * ratio)));
+      ? dropdownTotal
+      : Math.min(dropdownTotal, Math.max(1, Math.round(dropdownTotal * ratio)));
 
     state.selectedCustomers.clear();
-    allCustomers.slice(0, targetCount).forEach((customer) => {
+    pool.slice(0, targetCount).forEach((customer) => {
       state.selectedCustomers.set(customerKey(customer), customer);
     });
 
@@ -159,25 +165,62 @@ async function handleBulkSelect(ratio) {
   } catch (error) {
     showToast(`Could not select customers: ${error.message}`);
   } finally {
-    renderBulkSelectDropdown(state.customerTotal);
+    renderBulkSelectDropdown(dropdownTotal);
   }
 }
 
-function getFilteredPageRows() {
-  return filterAndSortCustomers(state.customerRows, {
+function getActiveFilterState() {
+  return {
     query: byId("customer-search").value,
     priority: byId("priority-filter").value,
     sortBy: byId("customer-sort").value
-  });
+  };
+}
+
+function isCampaignWideMode({ query, priority, sortBy }) {
+  return query.trim() !== "" || priority !== "all" || sortBy !== "rank-asc";
+}
+
+function getVisibleRowsAndTotal() {
+  const filters = getActiveFilterState();
+  const campaign = getActiveCampaign();
+  const hasAll =
+    campaign &&
+    String(state.planCampaignId) === String(campaign.id) &&
+    state.planCustomers.length > 0;
+
+  if (isCampaignWideMode(filters) && hasAll) {
+    const allMatching = filterAndSortCustomers(state.planCustomers, filters);
+    const total = allMatching.length;
+    const maxPage = total > 0 ? Math.ceil(total / CUSTOMER_PAGE_SIZE) - 1 : 0;
+    if (state.customerPage > maxPage) state.customerPage = 0;
+    const start = state.customerPage * CUSTOMER_PAGE_SIZE;
+    return {
+      rows: allMatching.slice(start, start + CUSTOMER_PAGE_SIZE),
+      total,
+      isFilteredView: true
+    };
+  }
+
+  const rows = filterAndSortCustomers(state.customerRows, filters);
+  return {
+    rows,
+    total: state.customerTotal,
+    isFilteredView: false
+  };
+}
+
+function getFilteredPageRows() {
+  return getVisibleRowsAndTotal().rows;
 }
 
 export function renderCustomerRows() {
   const body = byId("customers-table-body");
-  const filtered = getFilteredPageRows();
+  const { rows: filtered, total, isFilteredView } = getVisibleRowsAndTotal();
 
   if (!filtered.length) {
-    const message = state.customerRows.length
-      ? "No customers on this page match these filters."
+    const message = state.customerTotal
+      ? "No customers in this campaign match these filters."
       : "No customer records found for this campaign.";
     renderTableMessage(body, 5, message);
   } else {
@@ -227,32 +270,32 @@ export function renderCustomerRows() {
     body.replaceChildren(...rows);
   }
 
-  const first = state.customerTotal ? state.customerPage * CUSTOMER_PAGE_SIZE + 1 : 0;
-  const last = Math.min((state.customerPage + 1) * CUSTOMER_PAGE_SIZE, state.customerTotal);
-  const hasActiveFilter =
-    byId("customer-search").value.trim() !== "" ||
-    byId("priority-filter").value !== "all";
+  const first = total ? state.customerPage * CUSTOMER_PAGE_SIZE + 1 : 0;
+  const last = Math.min((state.customerPage + 1) * CUSTOMER_PAGE_SIZE, total);
+  const { query, priority, sortBy } = getActiveFilterState();
+  const hasActiveFilter = query.trim() !== "" || priority !== "all" || sortBy !== "rank-asc";
 
   byId("customer-total").textContent = formatNumber(state.customerTotal);
-  byId("customer-showing").textContent = `${formatNumber(filtered.length)} / ${formatNumber(state.customerRows.length)}`;
-  byId("customer-page-stat").textContent = state.customerTotal
-    ? `${state.customerPage + 1} / ${Math.ceil(state.customerTotal / CUSTOMER_PAGE_SIZE)}`
+  byId("customer-showing").textContent = `${formatNumber(filtered.length)} / ${formatNumber(isFilteredView ? total : state.customerRows.length)}`;
+  byId("customer-page-stat").textContent = total
+    ? `${state.customerPage + 1} / ${Math.ceil(total / CUSTOMER_PAGE_SIZE)}`
     : "—";
 
   if (!state.customerTotal) {
     byId("customer-page-label").textContent = "No customer data loaded";
   } else if (hasActiveFilter) {
-    const unit = filtered.length === 1 ? "customer" : "customers";
-    byId("customer-page-label").textContent =
-      `Showing ${formatNumber(filtered.length)} matching ${unit} on page ${state.customerPage + 1} (${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(state.customerTotal)} total)`;
+    const unit = total === 1 ? "customer" : "customers";
+    byId("customer-page-label").textContent = total
+      ? `Showing ${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(total)} matching ${unit}`
+      : `0 matching customers out of ${formatNumber(state.customerTotal)}`;
   } else {
     byId("customer-page-label").textContent =
       `Showing ${formatNumber(first)}–${formatNumber(last)} of ${formatNumber(state.customerTotal)} customers`;
   }
 
   byId("customers-prev").disabled = state.customerLoading || state.customerPage === 0;
-  byId("customers-next").disabled = state.customerLoading || last >= state.customerTotal;
-  renderBulkSelectDropdown(state.customerTotal);
+  byId("customers-next").disabled = state.customerLoading || last >= total;
+  renderBulkSelectDropdown(total);
   renderSelectionSummary();
 }
 
@@ -298,8 +341,10 @@ export async function loadCustomers(resetPage = false) {
     const pageResult = pageOutcome.value;
     state.customerRows = Array.isArray(pageResult.customers) ? pageResult.customers : [];
     state.customerTotal = Number(pageResult.total_customers) || 0;
-    byId("customer-scope-note").textContent =
-      `Search, filters, and sorting apply to the ${state.customerRows.length} records loaded on this page. Use pagination to inspect other customers.`;
+    const scopeEl = byId("customer-scope-note");
+    if (scopeEl) {
+      scopeEl.textContent = `Search, priority filter, and sorting apply across all ${formatNumber(state.customerTotal)} customers in this campaign.`;
+    }
   } catch (error) {
     state.customerRows = [];
     state.customerTotal = 0;
@@ -314,11 +359,26 @@ export async function loadCustomers(resetPage = false) {
   byId("customers-go-distribution").hidden = !(state.shortlistSource === "manual" && state.plannedCustomers.length > 0);
 }
 
+async function handleFilterOrSortChange() {
+  state.customerPage = 0;
+  activeBulkRatio = null;
+  const campaign = getActiveCampaign();
+  const filters = getActiveFilterState();
+  if (
+    campaign &&
+    isCampaignWideMode(filters) &&
+    (String(state.planCampaignId) !== String(campaign.id) || !state.planCustomers.length)
+  ) {
+    await loadAllCampaignCustomers(campaign.id);
+  }
+  renderCustomerRows();
+}
+
 export function initCustomers({ onNavigate } = {}) {
   if (typeof onNavigate === "function") onNavigateCallback = onNavigate;
-  byId("customer-search").addEventListener("input", renderCustomerRows);
-  byId("priority-filter").addEventListener("change", renderCustomerRows);
-  byId("customer-sort").addEventListener("change", renderCustomerRows);
+  byId("customer-search").addEventListener("input", handleFilterOrSortChange);
+  byId("priority-filter").addEventListener("change", handleFilterOrSortChange);
+  byId("customer-sort").addEventListener("change", handleFilterOrSortChange);
   byId("refresh-customers").addEventListener("click", () => loadCustomers(false));
 
   const bulkSelect = byId("customer-bulk-select");
@@ -387,14 +447,23 @@ export function initCustomers({ onNavigate } = {}) {
   byId("customers-prev").addEventListener("click", () => {
     if (state.customerPage > 0) {
       state.customerPage -= 1;
-      loadCustomers(false);
+      if (isCampaignWideMode(getActiveFilterState())) {
+        renderCustomerRows();
+      } else {
+        loadCustomers(false);
+      }
     }
   });
 
   byId("customers-next").addEventListener("click", () => {
-    if ((state.customerPage + 1) * CUSTOMER_PAGE_SIZE < state.customerTotal) {
+    const { total, isFilteredView } = getVisibleRowsAndTotal();
+    if ((state.customerPage + 1) * CUSTOMER_PAGE_SIZE < total) {
       state.customerPage += 1;
-      loadCustomers(false);
+      if (isFilteredView) {
+        renderCustomerRows();
+      } else {
+        loadCustomers(false);
+      }
     }
   });
 }
